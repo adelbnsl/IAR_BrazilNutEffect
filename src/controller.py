@@ -271,16 +271,16 @@ class ControleurArticle(Controleur) :
         (rx, ry) : composantes du vecteur de répulsion totale, de norme au plus plafond_repulsion.
         """
         p = self.parametres
-        rx = 0.0
-        ry = 0.0
+        # Récupérer le vecteur de répulsion totale en mètres.
+        rx, ry = self.simulation.calculer_repulsion_totale(robot)
 
-        voisins = self.simulation.detecter_voisins(robot, 2 * robot.rayon_virtuel)
-        for voisin in voisins :
-            # Chevauchement perçu, converti en centimètres (unité supposée de l'équation 2).
-            chevauchement_cm = self.simulation.calculer_chevauchement_virtuel(robot, voisin) * 100.0
-            ux, uy = self.simulation.calculer_direction_repulsion(robot, voisin)
-            rx += p.k_repulsion * chevauchement_cm * ux
-            ry += p.k_repulsion * chevauchement_cm * uy
+        # Convertir les composantes en centimètres.
+        rx *= 100.0
+        ry *= 100.0
+
+        # Appliquer le coefficient de répulsion de l'article.
+        rx *= p.k_repulsion
+        ry *= p.k_repulsion
 
         # Fonction f(.) : limiter la norme de la répulsion totale.
         norme = math.hypot(rx, ry)

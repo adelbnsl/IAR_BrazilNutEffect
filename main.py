@@ -27,15 +27,6 @@ from src.experience import creer_simulation
 COULEURS_GROUPES = {1: "blue", 2: "orange"}
 
 
-def calculer_distance_moyenne_groupe(simulation, groupe):
-    """
-    Calcule la distance moyenne au centre des robots d'un groupe.
-
-    Retourne :
-    Distance moyenne en mètres. 0.0 si le groupe est vide.
-    """
-    distances = [simulation.calculer_distance_centre(robot) for robot in simulation.robots if robot.groupe == groupe]
-    return sum(distances) / len(distances) if distances else 0.0
 
 
 def creer_animation(simulation, parametres):
@@ -60,8 +51,8 @@ def creer_animation(simulation, parametres):
             simulation.effectuer_pas()
 
         # Mesurer la distance moyenne au centre de chaque groupe et l'erreur de ségrégation.
-        distance_g1 = calculer_distance_moyenne_groupe(simulation, 1)
-        distance_g2 = calculer_distance_moyenne_groupe(simulation, 2)
+        distance_g1 = simulation.calculer_distance_moyenne_groupe(1)
+        distance_g2 = simulation.calculer_distance_moyenne_groupe(2)
         erreur = simulation.calculer_erreur_segregation()
 
         # Enregistrer l'historique.

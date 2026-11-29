@@ -1,4 +1,5 @@
 import math
+from src.config import ParametresSimulation, ParametresArene
 class Simulation:
     """ 
     Représente l'environnement de simulation.
@@ -9,10 +10,20 @@ class Simulation:
         - Suivre le temps écoulé.
         - Gérer ultérieurement les déplacements et les interactions entre robots.
     """
-    def __init__(self, largeur, hauteur, robots, dt):
+    def __init__(self, largeur, hauteur, robots, dt, nb_iterations_collisions =None, tolerance_collision=None, mode_limites=None):
+        
+        # Récupérer les paramètres de simulation par défaut.
+        parametres = ParametresSimulation()
+        
+        # Récupérer les paramètres de l'arène par défaut.
+        parametres_arene = ParametresArene()
+        
         # Dimensions de l'arène (en mètres).
         self.largeur = largeur
         self.hauteur = hauteur
+        
+        # Type de limites de l'arène : ferme ou périodique.
+        self.mode_limites = (parametres_arene.mode_limites if mode_limites is None else mode_limites)
         
         # Liste des robots présents dans l'arène.
         self.robots = robots
@@ -28,10 +39,10 @@ class Simulation:
         self.lumiere_y = self.hauteur / 2
         
         # Nombre de passages pour corriger les collisions.
-        self.nb_iterations_collisions = 8
+        self.nb_iterations_collisions = (parametres.nb_iterations_collisions if nb_iterations_collisions is None else nb_iterations_collisions)
         
         # Chevauchement maximal toléré entre deux robots (en mètres).
-        self.tolerance_collision = 0.0001
+        self.tolerance_collision = (parametres.tolerance_collision if tolerance_collision is None else tolerance_collision)
         
         # Contrôleur autonome associé à la simulation.
         self.controleur = None
@@ -82,20 +93,25 @@ class Simulation:
     
     def gerer_limites(self, robot):
         """ 
-            Empêche le centre d'un robot de sortir de l'arène.
+            Gère les limites de l'arène selon le mode sélectionné. 
+            Mode ferme : empêche le robot de traverser les murs.
+            Mode periodique : fait réapparaître le robot du côté opposé.
             
             Paramètre :
             robot : robot dont on vérifie la position.
         """
-        
-        # Récupérer le rayon physique du robot.
-        r = robot.rayon_physique
-        
-        # Limites horizontales.
-        robot.x = max(r, min(self.largeur - r, robot.x))
-        
-        # Limites verticales.
-        robot.y = max(r, min(self.hauteur - r, robot.y))
+        if self.mode_limites == "periodique":
+            
+            # Replacer le robot du coté opposé s'il traverse une frontière.
+            robot.x = robot.x % self.largeur
+            robot.y = robot.y % self.hauteur
+        else : 
+            # Récupérer le rayon physique du robot.
+            r = robot.rayon_physique
+            
+            # Empêcher le robot de traverser les murs.
+            robot.x = max(r, min(self.largeur - r, robot.x))
+            robot.y = max(r, min(self.hauteur - r, robot.y))
     
     def calculer_direction_lumiere(self, robot):
         """ 
@@ -109,19 +125,6 @@ class Simulation:
         
         return math.atan2(dy, dx)
     
-    def calculer_ecart_lumiere(self, robot):
-        """ 
-        Calcule l'écart angulaire entre l'orientation du robot et la direction de la lumière.
-        
-        Retourne :
-        Angle en radians dans [-pi, pi]. Positif : lumière à gauche. Négatif : lumière à droite. 0 : robot orienté vers la lumière.
-        """
-        direction_lumiere = self.calculer_direction_lumiere(robot)
-        ecart = direction_lumiere - robot.theta
-        
-        # Ramener l'angle dans [-pi, pi].
-        ecart = (ecart + math.pi) % (2 * math.pi) - math.pi
-        return ecart
     
     
     def calculer_distance_lumiere(self, robot):
@@ -137,6 +140,33 @@ class Simulation:
         return math.sqrt(dx**2 + dy**2)
     
     
+    
+    def calculer_deplacement_relatif(self, robot1, robot2):
+        """ 
+        Calcule le vecteur de déplacement relatif du robot1 vers le robot2.
+        Mode ferme : utilise le déplacement direct entre les robots.
+        Mode périodique : utilise le déplacement le plus court, er tenant compte des frontières périodiques.
+        Paramètres :
+        robot1 : robot de référence.
+        robot2: robot cible.
+        
+        Retourne :
+        Un tuple (dx, dy) représentant les différences de coordonnées en mètres.
+        """
+        # Calculer la différence de coordonnées horizontales.
+        dx = robot2.x - robot1.x
+        
+        # Calculer la différence de coordonnées verticales.
+        dy = robot2.y - robot1.y 
+        
+        # Rechercher le déplacmeent le plus court en mode périodique.
+        if self.mode_limites == "periodique" :
+            dx -= self.largeur * round(dx / self.largeur)
+            dy -= self.hauteur * round(dy / self.hauteur)
+            
+        return dx, dy 
+    
+    
     def calculer_distance_robots(self, robot1, robot2):
         """ 
         Calcule la distance entre les centres de 2 robots.
@@ -144,10 +174,12 @@ class Simulation:
         Retourne :
         Distance en mètres.
         """
-        dx = robot2.x - robot1.x
-        dy = robot2.y - robot1.y
         
-        return math.sqrt(dx**2 + dy**2)
+        # Récupérer le vecteur de déplacement relatif.
+        dx, dy = self.calculer_deplacement_relatif(robot1, robot2)
+        
+        # Calculer la distance euclidienne.
+        return math.hypot(dx ,dy)
     
     def detecter_voisins(self, robot, distance_max):
         """ 
@@ -196,10 +228,11 @@ class Simulation:
         Retourne :
         (ux, uy) : direction de répulsion. Si les deux robots occupent exactement la même position, retourne (0.0, 0.0).
         """
-        dx = robot.x - voisin.x
-        dy = robot.y - voisin.y
-        
-        distance = self.calculer_distance_robots(robot, voisin)
+        # Calculer le vecteur allant du voisin vers le robot.
+        dx, dy = self.calculer_deplacement_relatif(voisin, robot)
+
+        # Calculer la norme du vecteur.
+        distance = math.hypot(dx, dy)
         
         if distance == 0 :
             return (0.0, 0.0)
@@ -244,14 +277,11 @@ class Simulation:
         Retourne :
         bool : True si les robots se chevauchent. false sinon.
         """
-        # Vecteur entre les centre des robots.
-        dx = robot2.x - robot1.x
-        dy = robot2.y - robot1.y
         
-        # Distance entre les centres
-        distance = math.sqrt(dx**2 + dy**2)
+        # Distance entre les centres.
+        distance = self.calculer_distance_robots(robot1, robot2)
         
-        # Distance minimale autorisée 
+        # Distance minimale autorisée. 
         distance_min = (robot1.rayon_physique + robot2.rayon_physique)
         
         return distance < distance_min
@@ -260,15 +290,15 @@ class Simulation:
         """ 
         Corrige le chevauchement entre deux robots. Les deux robots sont déplacés équitablement dans des directions opposées.
         """
-        # Vecteur entre les centre des robots.
-        dx = robot2.x - robot1.x
-        dy = robot2.y - robot1.y
         
-        # Distance entre les centres.
-        distance = math.sqrt(dx**2 + dy**2)
-        
-        # Distance minimale autorisée.
-        distance_min = (robot1.rayon_physique + robot2.rayon_physique)
+        # Calculer le vecteur relatif entre les deux robots.
+        dx, dy = self.calculer_deplacement_relatif(robot1, robot2)
+
+        # Calculer la distance entre les centres.
+        distance = math.hypot(dx, dy)
+
+        # Calculer la distance minimale autorisée.
+        distance_min = robot1.rayon_physique + robot2.rayon_physique
         
         # Aucun chevauchement. 
         if distance >= distance_min :
@@ -276,16 +306,15 @@ class Simulation:
         
         # Cas particulier : centres exactement superposées.
         if distance == 0 :
-            dx = 1.0
-            dy = 0.0
-            distance = 1.0
-        
-        # Direction normalisée.
-        ux = dx / distance
-        uy = dy / distance
+            ux = 1.0
+            uy = 0.0
+        else :
+            # Direction normalisée.
+            ux = dx / distance
+            uy = dy / distance
         
         # Quantité de chevauchement à corriger.
-        chevauchement = distance_min - (math.sqrt((robot2.x - robot1.x)**2 + (robot2.y - robot1.y)**2))
+        chevauchement = distance_min - distance
         correction = chevauchement / 2
         
         # Eloigner les deux robots.
@@ -310,11 +339,8 @@ class Simulation:
                 robot1 = self.robots[i]
                 robot2 = self.robots[j]
                 
-                # Distance entre les centres des robots.
-                dx = robot2.x - robot1.x
-                dy = robot2.y - robot1.y
-                
-                distance = math.sqrt(dx**2 + dy**2)
+                # Calculer la distance entre les deux robots.
+                distance = self.calculer_distance_robots(robot1, robot2)
                 
                 # Distance minimale pour éviter un chevauchement.
                 distance_min = (robot1.rayon_physique + robot2.rayon_physique)
@@ -348,30 +374,26 @@ class Simulation:
         # Calcul de la distance euclidienne.
         return math.sqrt(dx**2 + dy**2)
     
-    def calculer_distance_moyenne_population(self, rayon_virtuel):
-        """
-        Calcule la distance moyenne au centre de l'arène pour une population de robots.
+    
+    def calculer_distance_moyenne_groupe(self, groupe):
+        """ 
+        Calcule la distance moyenne au centre de l'arène pour les robots appartenant à un même groupe.
         
         Paramètres :
-        rayon_virtuel : rayon virtuel permettant d'identifier la population.
+        groupe : identifiant du groupe étudié.
         
         Retourne :
-        Distance moyenne au centre en mètres. Retourne 0.0 si aucun robot ne correspond.
+        Distance moyenne au centre en mètres. Retourne 0.0 si le groupe est vide.
         """
-        # Sélectionner les robots appartenant à la population.
-        population = [robot for robot in self.robots if math.isclose(robot.rayon_virtuel, rayon_virtuel)]
+        # Calculer les distances au centre des robots du groupe.
+        distances = [self.calculer_distance_centre(robot) for robot in self.robots if robot.groupe == groupe]
         
-        # Eviter uen division par 0 si la population est vide.
-        if not population :
+        # Eviter une division par 0.
+        if not distances :
             return 0.0
         
-        # Calculer la somme des distances au centre.
-        somme_distances = 0.0
-        for robot in population :
-            somme_distances += self.calculer_distance_centre(robot)
-        
-        # Retourne la distance moyenne.
-        return somme_distances / len(population)
+        # Calcule la distance moyenne.
+        return sum(distances) / len(distances)
 
     def calculer_erreur_segregation(self):
         """
@@ -394,12 +416,11 @@ class Simulation:
         # Distance de chaque robot à la lumière.
         distances = [self.calculer_distance_lumiere(robot) for robot in self.robots]
 
-        # Rayon virtuel associé à chaque groupe (pour savoir quel groupe est le "grand").
-        rayons = {}
+        # Calculer le nombre de robots appartenant à chaque groupe.
         effectifs = {}
+
         for robot in self.robots:
-            rayons[robot.groupe] = robot.rayon_virtuel
-            effectifs[robot.groupe] = effectifs.get(robot.groupe, 0) + 1
+         effectifs[robot.groupe] = effectifs.get(robot.groupe, 0) + 1
 
         n = len(self.robots)
         nb_paires = n * n - sum(effectif ** 2 for effectif in effectifs.values())

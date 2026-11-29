@@ -135,3 +135,30 @@ def test_ancien_main_reproductible_par_config():
 def test_configs_fournies_valides():
     Parametres.charger("config.json")
     Parametres.charger("configs/bruit_fort.json")
+
+
+def test_transmission_parametres_simulation(): 
+    """
+    Vérifie que les paramètres personnalisés sont correctement transmis aux robots et à la simulation durant leur création.
+    """
+    # Créer une configuration personnalisée. 
+    parametres = Parametres()
+    
+    parametres.robot.rayon_physique = 0.04
+    parametres.robot.distance_roues = 0.06
+    
+    parametres.simulation.dt = 0.05
+    parametres.simulation.nb_iterations_collisions = 30
+    parametres.simulation.tolerance_collision = 0.00001
+    
+    simulation = creer_simulation(b=3, graine=0, parametres=parametres)
+    
+    assert simulation.dt == pytest.approx(0.05)
+    assert simulation.nb_iterations_collisions == 30
+    assert simulation.tolerance_collision == pytest.approx(0.00001)
+    
+    assert len(simulation.robots) == parametres.groupes.n_robots
+    
+    for robot in simulation.robots :
+        assert robot.rayon_physique == pytest.approx(0.04)
+        assert robot.distance_roues == pytest.approx(0.06)

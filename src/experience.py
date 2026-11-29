@@ -83,15 +83,13 @@ def creer_simulation(b, graine, parametres=None):
     for numero_groupe, (rayon, effectif) in enumerate(zip(rayons, effectifs), start=1):
         for _ in range(effectif):
             x, y, theta = positions[index]
-            robot = Robot(x, y, theta, rayon, groupe=numero_groupe)
+            robot = Robot(x, y, theta, rayon, groupe=numero_groupe, rayon_physique=p.robot.rayon_physique, distance_roues=p.robot.distance_roues)
             robot.rayon_physique = p.robot.rayon_physique
             robot.distance_roues = p.robot.distance_roues
             robots.append(robot)
             index += 1
 
-    simulation = Simulation(p.arene.cote, p.arene.cote, robots, p.simulation.dt)
-    simulation.nb_iterations_collisions = p.simulation.nb_iterations_collisions
-    simulation.tolerance_collision = p.simulation.tolerance_collision
+    simulation = Simulation(p.arene.cote, p.arene.cote, robots, p.simulation.dt, nb_iterations_collisions=p.simulation.nb_iterations_collisions, tolerance_collision=p.simulation.tolerance_collision, mode_limites=p.arene.mode_limites)
     if p.controleur.mode == "article":
         simulation.controleur = ControleurArticle(simulation, p.article)
     else:

@@ -140,3 +140,16 @@ def test_deplacement_plusieurs_pas():
     assert robot.x == pytest.approx(1.05)
     assert robot.y == pytest.approx(1.0)
     assert robot.theta == pytest.approx(0.0)
+
+def test_initialisation_robot_parametres_personnalises():
+    """ 
+    Vérifie que le robot utilise les caractérisques physiques transmises lors de sa création.
+    """
+    
+    robot = Robot(1.0, 1.0, 0.0, 0.10, groupe=1, rayon_physique=0.05,distance_roues=0.07)
+    
+    assert robot.rayon_physique == pytest.approx(0.05)
+    assert robot.distance_roues == pytest.approx(0.07)
+    
+    assert robot.rayon_virtuel == pytest.approx(0.10)
+    assert robot.groupe == 1

@@ -1,4 +1,5 @@
 import math
+from src.config import ParametresRobot
 class Robot :
     """
     Représente un robot mobile dans la simulation.
@@ -10,7 +11,10 @@ class Robot :
         - Une vitesse pour chacune de ses deux roues.
     """
     
-    def __init__(self, x, y, theta, rayon_virtuel, groupe=None):
+    def __init__(self, x, y, theta, rayon_virtuel, groupe=None, rayon_physique = None, distance_roues = None):
+        
+        # Récupérer les paramètres physiques par défaut.
+        parametres = ParametresRobot()
         # Position initiale du robots (en mètres).
         self.x = x
         self.y = y
@@ -26,14 +30,14 @@ class Robot :
         self.groupe = groupe
         
         # Rayon physique du robot (en mètres). Utilisé pour les collisions avec les murs et les autres robots.
-        self.rayon_physique = 0.035
+        self.rayon_physique = (parametres.rayon_physique if rayon_physique is None else rayon_physique)
         
         # Vitesse initiales des roues (en m/s).
         self.vitesse_gauche = 0.0
         self.vitesse_droite = 0.0 
         
         # Distance entre les deux roues du robot (en mètres).
-        self.distance_roues = 0.053 
+        self.distance_roues = (parametres.distance_roues if distance_roues is None else distance_roues)
     
     
     def calculer_vitesse_lineaire(self):

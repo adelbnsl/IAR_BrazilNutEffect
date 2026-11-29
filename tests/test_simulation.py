@@ -34,7 +34,7 @@ def test_initialisation_simulation():
     assert simulation.dt == pytest.approx(0.1)
     assert simulation.temps == pytest.approx(0.0)
 
-    assert simulation.nb_iterations_collisions == 8
+    assert simulation.nb_iterations_collisions == 20
     assert simulation.tolerance_collision == pytest.approx(0.0001)
 
 
@@ -339,35 +339,7 @@ def test_direction_lumiere():
     assert simulation.calculer_direction_lumiere(robot) == pytest.approx(-math.pi / 2)
     
 
-def test_ecart_lumiere():
-    """ 
-    Vérifie le calcul de l'écart angulaire entre l'orientation du robot et la lumière.
-    """
-    robot = Robot(1.25, 0.25, 0.0, 0.10)
-    simulation = creer_simulation([robot])
-    
-    # Cas 1 : lumière à gauche (+90°).
-    assert simulation.calculer_ecart_lumiere(robot) == pytest.approx(math.pi / 2)
-    
-    # Cas 2 : lumière à droite (-90°).
-    robot.x = 0.25
-    robot.y = 1.25
-    robot.theta = math.pi / 2
-    
-    assert simulation.calculer_ecart_lumiere(robot) == pytest.approx(-math.pi / 2)
-    
-    # Cas 3 : robot déjà orienté vers la lumière.
-    robot.theta = 0.0
-    assert simulation.calculer_ecart_lumiere(robot) == pytest.approx(0.0)
-    
-    # Cas 4 : Normalisation de l'angle. Lumière à +170°, robot orienté à -170°.
-    angle_lumiere = math.radians(170)
-    robot.x = simulation.lumiere_x - math.cos(angle_lumiere)
-    robot.y = simulation.lumiere_y - math.sin(angle_lumiere)
-    robot.theta = math.radians(-170)
-    
-    assert simulation.calculer_ecart_lumiere(robot) == pytest.approx(math.radians(-20))
-    
+
 
 def test_distance_lumiere():
     """ 
@@ -575,29 +547,68 @@ def test_calculer_distance_centre():
     # Vérifier que la distance obtenue est de 0.5m.
     assert distance == pytest.approx(0.5)
 
-
-def test_calculer_distance_moyenne_population(): 
-    """
-    Vérifie que la distance moyenne au centre est correctement calculée pour chaque population.
-    """
-     # Créer deux robots de la population A.
-    robot1 = Robot(1.25, 1.25, 0.0, 0.10)
-    robot2 = Robot(1.55, 1.65, 0.0, 0.10)
-
-    # Créer un robot de la population B.
-    robot3 = Robot(1.25, 1.65, 0.0, 0.15)
     
+def test_calculer_distance_moyenne_groupe() :
+    """
+    Vérifir le calcul de la distance moyenne au centre pour des robots appartenant à différents groupes.
+    """
+    # Créer trois robots ayant le même rayon virtuel.
+    robot1 = Robot(1.45, 1.25, 0.0, 0.10, groupe=1)
+    robot2 = Robot(1.65, 1.25, 0.0, 0.10, groupe=1)
+    robot3 = Robot(1.85, 1.25, 0.0, 0.10, groupe=2)
+
     # Créer la simulation.
-    simulation = Simulation(2.5,2.5,[robot1, robot2, robot3], 0.1) 
+    simulation = Simulation(2.5,2.5,[robot1, robot2, robot3], 0.1)
     
-    # Calculer les distances moyennes des populations.
-    distance_A = simulation.calculer_distance_moyenne_population(0.10)
-    distance_B = simulation.calculer_distance_moyenne_population(0.15)
+    # Calculer les distances moyennes des deux groupes.
+    distance_g1 = simulation.calculer_distance_moyenne_groupe(1)
+    distance_g2 = simulation.calculer_distance_moyenne_groupe(2)
     
-    assert distance_A == pytest.approx(0.25)
-    assert distance_B == pytest.approx(0.40)
+    assert math.isclose(distance_g1, 0.30)
+    assert math.isclose(distance_g2, 0.60)
+
+
+def test_calculer_distance_moyenne_groupe_cas_particuliers():
+    """
+    Vérifie que la distance moyenne au centre est correctementcalculée pour chaque groupe, y compris un groupe inexistant.
+    """
     
-    # Vérifier le cas d'une population inexistante.
-    distance_absente = simulation.calculer_distance_moyenne_population(0.20)
-    
+    # Créer deux robots du groupe 1.
+    robot1 = Robot(1.25, 1.25, 0.0, 0.10, groupe=1)
+    robot2 = Robot(1.55, 1.65, 0.0, 0.10, groupe=1)
+
+    # Créer un robot du groupe 2.
+    robot3 = Robot(1.25, 1.65, 0.0, 0.15, groupe=2)
+
+    # Créer la simulation.
+    simulation = Simulation(2.5, 2.5, [robot1, robot2, robot3], 0.1)
+
+    # Calculer les distances moyennes des groupes.
+    distance_g1 = simulation.calculer_distance_moyenne_groupe(1)
+    distance_g2 = simulation.calculer_distance_moyenne_groupe(2)
+
+    assert distance_g1 == pytest.approx(0.25)
+    assert distance_g2 == pytest.approx(0.40)
+
+    # Vérifier le cas d'un groupe inexistant.
+    distance_absente = simulation.calculer_distance_moyenne_groupe(3)
+
     assert distance_absente == pytest.approx(0.0)
+
+
+def test_initialisation_simulation_parametres_personnalises():
+    """ 
+    Vérifie que la simulation utilise les paramètres de collision transmis lors de sa création.
+    """
+    
+    robot = Robot(1.0, 1.0, 0.0, 0.10)
+    
+    simulation = Simulation(2.5, 2.5, [robot], 0.1, nb_iterations_collisions=30, tolerance_collision=0.00001)
+    
+    assert simulation.nb_iterations_collisions == 30
+    assert simulation.tolerance_collision == pytest.approx(0.00001)
+    
+    assert simulation.largeur == pytest.approx(2.5)
+    assert simulation.hauteur == pytest.approx(2.5)
+    assert simulation.dt == pytest.approx(0.1)
+    assert len(simulation.robots) == 1
