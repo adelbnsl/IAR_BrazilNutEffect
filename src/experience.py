@@ -83,9 +83,7 @@ def creer_simulation(b, graine, parametres=None):
     for numero_groupe, (rayon, effectif) in enumerate(zip(rayons, effectifs), start=1):
         for _ in range(effectif):
             x, y, theta = positions[index]
-            robot = Robot(x, y, theta, rayon, groupe=numero_groupe, rayon_physique=p.robot.rayon_physique, distance_roues=p.robot.distance_roues)
-            robot.rayon_physique = p.robot.rayon_physique
-            robot.distance_roues = p.robot.distance_roues
+            robot = Robot(x, y, theta, rayon, numero_groupe, p.robot.rayon_physique, p.robot.distance_roues)
             robots.append(robot)
             index += 1
 

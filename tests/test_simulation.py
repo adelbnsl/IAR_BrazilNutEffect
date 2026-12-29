@@ -612,3 +612,410 @@ def test_initialisation_simulation_parametres_personnalises():
     assert simulation.hauteur == pytest.approx(2.5)
     assert simulation.dt == pytest.approx(0.1)
     assert len(simulation.robots) == 1
+
+def test_franchissement_frontieres_periodiques() :
+    """
+    Vérifie qu'un robot franchissant une frontière réapparaît du côté opposé de l'arène.
+    """
+    
+    robot = Robot(1.25, 1.25, 0.0, 0.10)
+    simulation = Simulation(2.5, 2.5, [robot], 0.1, mode_limites="periodique")
+    
+    # Franchissement de la frontière droite.
+    robot.x = 2.60
+    simulation.gerer_limites(robot)
+    
+    assert math.isclose(robot.x, 0.10)
+    assert math.isclose(robot.y, 1.25)
+    
+    # Franchissement de la frontière gauche.
+    robot.x = -0.10
+    simulation.gerer_limites(robot)
+    
+    assert math.isclose(robot.x, 2.40)
+    assert math.isclose(robot.y, 1.25)
+    
+    # Franchissement de la frontière supérieure.
+    robot.x = 1.25
+    robot.y = 2.60
+    simulation.gerer_limites(robot)
+    
+    assert math.isclose(robot.x, 1.25)
+    assert math.isclose(robot.y, 0.10)
+    
+    # Franchissement de la frontière inférieure.
+    robot.y = -0.10
+    simulation.gerer_limites(robot)
+    
+    assert math.isclose(robot.x, 1.25)
+    assert math.isclose(robot.y, 2.40)
+
+
+def test_franchissement_coins_periodiques():
+    """
+    Vérifie le franchissement simultané de deux frontières ainsi que la conservation de l'orientation et des vitesses.
+    """
+    robot = Robot(2.60, 2.60, math.pi / 4, 0.10)
+    
+    robot.vitesse_gauche = 0.05
+    robot.vitesse_droite = 0.08
+
+    simulation = Simulation( 2.5, 2.5, [robot], 0.1, mode_limites="periodique" )
+
+    # Franchissement du coin supérieur droit.
+    simulation.gerer_limites(robot)
+
+    assert math.isclose(robot.x, 0.10)
+    assert math.isclose(robot.y, 0.10)
+
+    # Franchissement du coin inférieur gauche.
+    robot.x = -0.10
+    robot.y = -0.10
+
+    simulation.gerer_limites(robot)
+
+    assert math.isclose(robot.x, 2.40)
+    assert math.isclose(robot.y, 2.40)
+
+    # Vérifier la conservation de l'orientation.
+    assert math.isclose(robot.theta, math.pi / 4)
+
+    # Vérifier la conservation des vitesses des roues.
+    assert math.isclose(robot.vitesse_gauche, 0.05)
+    assert math.isclose(robot.vitesse_droite, 0.08)
+
+
+def test_deplacements_relatifs_periodiques():
+    """
+    Vérifie les déplacements relatifs et les distances entre deux robots en mode périodique.
+    """
+    robot1 = Robot(0.10, 1.25, 0.0, 0.10)
+    robot2 = Robot(2.40, 1.25, 0.0, 0.15)
+
+    simulation = Simulation(2.5, 2.5, [robot1, robot2], 0.1, mode_limites="periodique")
+
+    # Vérifier le déplacement horizontal.
+    dx, dy = simulation.calculer_deplacement_relatif(robot1, robot2)
+
+    assert math.isclose(dx, -0.20)
+    assert math.isclose(dy, 0.0)
+
+    # Vérifier la distance entre les robots.
+    assert math.isclose(simulation.calculer_distance_robots(robot1, robot2), 0.20)
+
+    # Vérifier le déplacement dans le sens inverse.
+    dx, dy = simulation.calculer_deplacement_relatif(robot2, robot1)
+
+    assert math.isclose(dx, 0.20)
+    assert math.isclose(dy, 0.0)
+
+    # Placer les robots dans deux coins opposés.
+    robot1.x = 0.10
+    robot1.y = 0.10
+
+    robot2.x = 2.40
+    robot2.y = 2.40
+
+    # Vérifier le déplacement sur les deux axes.
+    dx, dy = simulation.calculer_deplacement_relatif(robot1, robot2)
+
+    assert math.isclose(dx, -0.20)
+    assert math.isclose(dy, -0.20)
+
+    # Vérifier la distance diagonale.
+    assert math.isclose(simulation.calculer_distance_robots(robot1, robot2), math.sqrt(0.20**2 + 0.20**2))
+
+    # Vérifier que le mode fermé fonctionne toujours.
+    simulation.mode_limites = "ferme"
+
+    dx, dy = simulation.calculer_deplacement_relatif(robot1, robot2)
+
+    assert math.isclose(dx, 2.30)
+    assert math.isclose(dy, 2.30)
+
+
+def test_detection_voisins_periodiques():
+    """
+    Vérifie qu'un robot peut détecter un voisin situé de l'autre côté d'une frontière périodique.
+    """
+    robot1 = Robot(0.10, 1.25, 0.0, 0.10)
+    robot2 = Robot(2.40, 1.25, 0.0, 0.15)
+    robot3 = Robot(1.25, 1.25, 0.0, 0.10)
+
+    simulation = Simulation(2.5, 2.5, [robot1, robot2, robot3], 0.1, mode_limites="periodique")
+
+    # Détecter les voisins dans un rayon de 0,30 m.
+    voisins = simulation.detecter_voisins(robot1, 0.30)
+
+    # Vérifier que le robot 2 est détecté.
+    assert robot2 in voisins
+
+    # Vérifier que le robot 3 est trop éloigné.
+    assert robot3 not in voisins
+
+    # Vérifier que le robot ne se détecte pas lui-même.
+    assert robot1 not in voisins
+
+    # Vérifier qu'un seul voisin est détecté.
+    assert len(voisins) == 1
+
+    # Vérifier que la détection fonctionne dans les deux sens.
+    voisins_robot2 = simulation.detecter_voisins(robot2, 0.30)
+
+    assert robot1 in voisins_robot2
+
+    # Vérifier le comportement en mode fermé.
+    simulation.mode_limites = "ferme"
+
+    voisins = simulation.detecter_voisins(robot1, 0.30)
+
+    assert len(voisins) == 0
+
+
+def test_repulsion_periodique():
+    """
+    Vérifie la direction et l'intensité de la répulsion entre deux robots séparés par une frontière périodique.
+    """
+    robot1 = Robot(0.10, 1.25, 0.0, 0.15)
+    robot2 = Robot(2.40, 1.25, 0.0, 0.15)
+
+    simulation = Simulation(2.5, 2.5, [robot1, robot2], 0.1, mode_limites="periodique")
+
+    # Vérifier le chevauchement virtuel.
+    chevauchement = simulation.calculer_chevauchement_virtuel(robot1, robot2)
+
+    assert math.isclose(chevauchement, 0.10)
+    
+    # Vérifier la direction de répulsion du robot 1.
+    ux, uy = simulation.calculer_direction_repulsion(robot1, robot2)
+
+    assert math.isclose(ux, 1.0)
+    assert math.isclose(uy, 0.0)
+
+    # Vérifier la répulsion totale du robot 1.
+    rx, ry = simulation.calculer_repulsion_totale(robot1)
+
+    assert math.isclose(rx, 0.10)
+    assert math.isclose(ry, 0.0)
+
+    # Vérifier la répulsion totale du robot 2.
+    rx, ry = simulation.calculer_repulsion_totale(robot2)
+
+    assert math.isclose(rx, -0.10)
+    assert math.isclose(ry, 0.0)
+
+    # Vérifier le comportement en mode fermé.
+    simulation.mode_limites = "ferme"
+
+    rx, ry = simulation.calculer_repulsion_totale(robot1)
+
+    assert math.isclose(rx, 0.0)
+    assert math.isclose(ry, 0.0)
+
+
+def test_collision_periodique():
+    """
+    Vérifie la détection et la résolution d'une collision physique à travers une frontière périodique.
+    """
+    robot1 = Robot(0.02, 1.25, 0.0, 0.15)
+    robot2 = Robot(2.48, 1.25, 0.0, 0.15)
+
+    simulation = Simulation(2.5, 2.5, [robot1, robot2], 0.1, mode_limites="periodique")
+
+    # Vérifier la distance initiale entre les robots.
+    assert math.isclose(simulation.calculer_distance_robots(robot1, robot2), 0.04)
+
+    # Vérifier que la collision est détectée.
+    assert simulation.detecter_collision(robot1, robot2)
+
+    # Vérifier le chevauchement physique maximal.
+    assert math.isclose(simulation.calculer_chevauchement_max(), 0.03)
+
+    # Résoudre la collision.
+    simulation.resoudre_collision(robot1, robot2)
+
+    # Vérifier les nouvelles positions.
+    assert math.isclose(robot1.x, 0.035)
+    assert math.isclose(robot2.x, 2.465)
+
+    # Vérifier que les positions verticales sont conservées.
+    assert math.isclose(robot1.y, 1.25)
+    assert math.isclose(robot2.y, 1.25)
+
+    # Vérifier la distance finale entre les robots.
+    assert math.isclose(simulation.calculer_distance_robots(robot1, robot2), 0.07)
+
+    # Vérifier la disparition du chevauchement physique.
+    assert simulation.calculer_chevauchement_max() <= 1e-9
+
+    # Replacer les robots dans leur position initiale.
+    robot1.x = 0.02
+    robot2.x = 2.48
+
+    # Vérifier l'absence de collision en mode fermé.
+    simulation.mode_limites = "ferme"
+
+    assert not simulation.detecter_collision(robot1, robot2)
+
+
+def test_perception_lumiere_periodique():
+    """
+    Vérifie la direction et la distance vers une source lumineuse située de l'autre côté d'une frontière périodique.
+    """
+    robot = Robot(0.10, 1.25, 0.0, 0.15)
+
+    simulation = Simulation(2.5, 2.5, [robot], 0.1, mode_limites="periodique")
+
+    # Déplacer la source lumineuse près de la frontière droite.
+    simulation.lumiere_x = 2.40
+    simulation.lumiere_y = 1.25
+
+    # Vérifier la distance périodique vers la lumière.
+    distance = simulation.calculer_distance_lumiere(robot)
+
+    assert math.isclose(distance, 0.20)
+
+    # Vérifier la direction périodique vers la lumière.
+    direction = simulation.calculer_direction_lumiere(robot)
+
+    assert math.isclose(abs(direction), math.pi)
+
+    # Passer en mode fermé.
+    simulation.mode_limites = "ferme"
+
+    # Vérifier la distance directe vers la lumière.
+    distance = simulation.calculer_distance_lumiere(robot)
+
+    assert math.isclose(distance, 2.30)
+
+    # Vérifier la direction directe vers la lumière.
+    direction = simulation.calculer_direction_lumiere(robot)
+
+    assert math.isclose(direction, 0.0)
+
+
+def test_distance_centre_periodique():
+    """
+    Vérifie le calcul de la distance au centre de l'arène en mode périodique et son indépendance vis-à-vis de la position de la source lumineuse.
+    """
+    robot = Robot(1.55, 1.65, 0.0, 0.15)
+
+    simulation = Simulation(2.5, 2.5, [robot], 0.1, mode_limites="periodique")
+
+    # Vérifier la distance au centre en mode périodique.
+    assert math.isclose(simulation.calculer_distance_centre(robot), 0.50)
+
+    # Déplacer la source lumineuse.
+    simulation.lumiere_x = 2.20
+    simulation.lumiere_y = 2.25
+
+    # Vérifier que la distance au centre reste identique.
+    assert math.isclose(simulation.calculer_distance_centre(robot), 0.50)
+
+    # Placer temporairement le robot hors de l'arène.
+    robot.x = 4.05
+
+    # Vérifier que la géométrie périodique est respectée.
+    assert math.isclose(simulation.calculer_distance_centre(robot), 0.50)
+
+    # Replacer le robot dans l'arène.
+    robot.x = 1.55
+
+    # Vérifier le comportement en mode fermé.
+    simulation.mode_limites = "ferme"
+
+    assert math.isclose(simulation.calculer_distance_centre(robot), 0.50)
+
+
+def test_effectuer_pas_periodique():
+    """
+    Vérifie qu'un robot franchit correctement une frontièrepériodique lors d'un pas complet de simulation.
+    """
+    robot = Robot(2.49, 1.25, 0.0, 0.15)
+
+    simulation = Simulation(2.5, 2.5, [robot], 0.1, mode_limites="periodique")
+
+    # Donner une vitesse linéaire au robot.
+    robot.vitesse_gauche = 0.20
+    robot.vitesse_droite = 0.20
+
+    # Effectuer un pas complet de simulation.
+    simulation.effectuer_pas()
+
+    # Vérifier la réapparition du robot.
+    assert math.isclose(robot.x, 0.01)
+
+    # Vérifier la conservation de la position verticale.
+    assert math.isclose(robot.y, 1.25)
+
+    # Vérifier la conservation de l'orientation.
+    assert math.isclose(robot.theta, 0.0)
+
+    # Vérifier la conservation des vitesses.
+    assert math.isclose(robot.vitesse_gauche, 0.20)
+    assert math.isclose(robot.vitesse_droite, 0.20)
+
+    # Vérifier l'avancement du temps de simulation.
+    assert math.isclose(simulation.temps, 0.1)
+
+
+def test_effectuer_pas_collision_periodique():
+    """
+    Vérifie qu'une collision physique à travers une
+    frontière périodique est automatiquement résolue
+    lors d'un pas complet de simulation.
+    """
+    robot1 = Robot(0.05, 1.25, math.pi, 0.15)
+    robot2 = Robot(2.45, 1.25, 0.0, 0.15)
+
+    simulation = Simulation(2.5, 2.5, [robot1, robot2], 0.1, mode_limites="periodique")
+
+    # Donner une vitesse aux deux robots.
+    robot1.vitesse_gauche = 0.20
+    robot1.vitesse_droite = 0.20
+
+    robot2.vitesse_gauche = 0.20
+    robot2.vitesse_droite = 0.20
+
+    # Vérifier l'absence de collision initiale.
+    assert not simulation.detecter_collision(robot1, robot2)
+
+    # Effectuer un pas complet de simulation.
+    simulation.effectuer_pas()
+
+    # Vérifier les positions après résolution.
+    assert math.isclose(robot1.x, 0.035)
+    assert math.isclose(robot2.x, 2.465)
+
+    # Vérifier les positions verticales.
+    assert math.isclose(robot1.y, 1.25)
+    assert math.isclose(robot2.y, 1.25)
+
+    # Vérifier la distance physique finale.
+    assert math.isclose(simulation.calculer_distance_robots(robot1, robot2), 0.07)
+
+    # Vérifier la disparition du chevauchement.
+    assert simulation.calculer_chevauchement_max() <= 1e-9
+
+    # Vérifier l'avancement du temps.
+    assert math.isclose(simulation.temps, 0.1)
+
+
+def test_deplacement_periodique_arene_rectangulaire():
+    """
+    Vérifie que le calcul du déplacement périodique utilise la largeur pour l'axe X et la hauteur pour l'axe Y dans une arène rectangulaire.
+    """
+    robot1 = Robot(0.1, 0.1, 0.0, 0.08)
+    robot2 = Robot(3.9, 1.9, 0.0, 0.08)
+
+    sim = Simulation(4.0, 2.0, [robot1, robot2], 0.1, mode_limites="periodique")
+
+    # Vérifier le déplacement relatif minimal.
+    dx, dy = sim.calculer_deplacement_relatif(robot1, robot2)
+
+    assert (dx, dy) == pytest.approx((-0.2, -0.2))
+
+    # Vérifier la distance minimale entre les robots.
+    distance = sim.calculer_distance_robots(robot1, robot2)
+
+    assert distance == pytest.approx(math.sqrt(0.08))

@@ -1,8 +1,8 @@
 import pytest 
+import math
+from src.controller import Controleur, ControleurArticle
 from src.robot import Robot
 from src.simulation import Simulation
-from src.controller import Controleur
-import math
 
 def test_calculer_attraction():
     """ 
@@ -290,3 +290,36 @@ def test_appliquer_vitesses_roues(monkeypatch):
 
     assert robot.vitesse_gauche == pytest.approx(0.0235)
     assert robot.vitesse_droite == pytest.approx(0.0765)
+
+
+def test_attraction_periodique_controleurs():
+    """
+    Vérifie que les deux contrôleurs utilisent correctement la géométrie périodique pour l'attraction lumineuse.
+    """
+    robot = Robot(0.10, 1.25, 0.0, 0.15)
+
+    simulation = Simulation(2.5, 2.5, [robot], 0.1, mode_limites="periodique")
+
+    # Placer la lumière de l'autre côté de l'arène.
+    simulation.lumiere_x = 2.40
+    simulation.lumiere_y = 1.25
+
+    # Créer les deux contrôleurs.
+    controleurs = [Controleur(simulation), ControleurArticle(simulation)]
+
+    for controleur in controleurs:
+
+        # Vérifier l'attraction en mode périodique.
+        simulation.mode_limites = "periodique"
+        ax, ay = controleur.calculer_attraction(robot)
+
+        assert math.isclose(ax, -1.0)
+        assert math.isclose(ay, 0.0, abs_tol=1e-9)
+
+        # Vérifier l'attraction en mode fermé.
+        simulation.mode_limites = "ferme"
+
+        ax, ay = controleur.calculer_attraction(robot)
+
+        assert math.isclose(ax, 1.0)
+        assert math.isclose(ay, 0.0, abs_tol=1e-9)

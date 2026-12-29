@@ -115,56 +115,69 @@ class Simulation:
     
     def calculer_direction_lumiere(self, robot):
         """ 
-        Calcule l'angle absolu entre la position du robot et la source lumineur centrale.
+        Calcule l'angle absolu entre la position du robot et la source lumineur centrale. En tenant compte du mode de limite de l'arène.
         
         Retourne :
         Angle en radians, compris entre -pi et pi.
         """
-        dx = self.lumiere_x - robot.x
-        dy = self.lumiere_y - robot.y
+        # Calculer le déplacement du robot vers la lumière.
+        dx, dy = self.calculer_deplacement_points(robot.x, robot.y, self.lumiere_x, self.lumiere_y)
         
+        # Calculer l'angle de la direction obtenue.
         return math.atan2(dy, dx)
     
     
     
     def calculer_distance_lumiere(self, robot):
         """ 
-        Calcule la distance euclidienne entre le robot et la source lumineuse centrale.
+        Calcule la distance euclidienne entre le robot et la source lumineuse centrale. En tenant compte du mode de limites de l'arène.
         
         Retourne :
         Distance en mètres.
         """     
-        dx = self.lumiere_x - robot.x
-        dy = self.lumiere_y - robot.y
+        # Calculer le déplacement du robot vers la lumière.
+        dx, dy = self.calculer_deplacement_points(robot.x, robot.y,self.lumiere_x, self.lumiere_y)
         
-        return math.sqrt(dx**2 + dy**2)
+        # Calculer la norme du vecteur de déplacement.
+        return math.hypot(dx, dy)
     
     
-    
+    def calculer_deplacement_points(self, x1, y1, x2, y2):
+        """
+        Calcule le vecteur de déplacement entre 2 point de l'arène. 
+        Mode ferme : utilise le déplacement direct.
+        Mode périodique : utilise le déplacement le plus court en tenant compte des frontières périodiques.
+        
+
+        Paramètres :
+            x1, y1 : Coordonnéees du point de référence.
+            x2, y2 : Coordonnéees du point cible.
+        
+        Retourne :
+        Un tuple (dx, dy) représentant le déplacement en m.
+        """
+        # Calculer les différences de coordonnées.
+        dx = x2 - x1
+        dy = y2 - y1
+        
+        # Rechercher le déplacement le plus court en mode périodique.
+        if self.mode_limites == "periodique" :
+            dx -= self.largeur * round(dx / self.largeur)
+            dy -= self.hauteur * round(dy / self.hauteur)
+        return dx, dy
+        
     def calculer_deplacement_relatif(self, robot1, robot2):
         """ 
-        Calcule le vecteur de déplacement relatif du robot1 vers le robot2.
-        Mode ferme : utilise le déplacement direct entre les robots.
-        Mode périodique : utilise le déplacement le plus court, er tenant compte des frontières périodiques.
+        Calcule le vecteur de déplacement relatif du robot1 vers le robot2 en tenant compte du mode de limites de l'arène.
         Paramètres :
         robot1 : robot de référence.
         robot2: robot cible.
         
         Retourne :
         Un tuple (dx, dy) représentant les différences de coordonnées en mètres.
+        
         """
-        # Calculer la différence de coordonnées horizontales.
-        dx = robot2.x - robot1.x
-        
-        # Calculer la différence de coordonnées verticales.
-        dy = robot2.y - robot1.y 
-        
-        # Rechercher le déplacmeent le plus court en mode périodique.
-        if self.mode_limites == "periodique" :
-            dx -= self.largeur * round(dx / self.largeur)
-            dy -= self.hauteur * round(dy / self.hauteur)
-            
-        return dx, dy 
+        return self.calculer_deplacement_points(robot1.x, robot1.y, robot2.x, robot2.y) 
     
     
     def calculer_distance_robots(self, robot1, robot2):
@@ -355,7 +368,7 @@ class Simulation:
     
     def calculer_distance_centre(self, robot):
         """ 
-        Calcule la distance entre un robot et le centre de l'arène.
+        Calcule la distance entre un robot et le centre de l'arène. En tenant compte du mode de limites.
         
         Paramètre :
         robot : robot dont on souhaite mesurer la distance.
@@ -367,12 +380,11 @@ class Simulation:
         centre_x = self.largeur / 2 
         centre_y = self.hauteur / 2
         
-        # Différence de position entre le robot et le centre.
-        dx = robot.x - centre_x
-        dy = robot.y - centre_y
+        # Calculer le déplacement du robot vers le centre.
+        dx, dy = self.calculer_deplacement_points(robot.x, robot.y, centre_x, centre_y)
         
-        # Calcul de la distance euclidienne.
-        return math.sqrt(dx**2 + dy**2)
+        # Calculer la norme du vecteur de déplacement.
+        return math.hypot(dx, dy)
     
     
     def calculer_distance_moyenne_groupe(self, groupe):

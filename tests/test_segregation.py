@@ -58,3 +58,25 @@ def test_essai_court_reproductible():
     a = lancer_essai(tache)["resume"]["se_final"]
     b = lancer_essai(tache)["resume"]["se_final"]
     assert a == b and 0.0 <= a <= 1.0
+
+
+def test_se_groupes_de_meme_rayon():
+    """
+    Vérifie le calcul de l'erreur de ségrégation lorsque les deux groupes possèdent le même rayon virtuel (b = 1).
+    Dans ce cas, l'ordre attendu est défini par les numéros des groupes.
+    """
+    sim = creer_sim([(0.1, 1, 0.08), (0.5, 1, 0.08), (0.3, 2, 0.08), (0.6, 2, 0.08)])
+    
+    assert sim.calculer_erreur_segregation() == pytest.approx(0.25)
+
+
+def test_se_distances_egales():
+    """
+    Vérifie que deux robots de groupes différents situés à la même distance de la lumière constituent une erreur de ségrégation.
+    """
+    petit = Robot(1.00, 1.25, 0.0, 0.08, groupe=1)
+    grand = Robot(1.50, 1.25, 0.0, 0.16, groupe=2)
+
+    sim = Simulation(2.5, 2.5, [petit, grand], 0.1)
+
+    assert sim.calculer_erreur_segregation() == pytest.approx(1.0)

@@ -19,6 +19,26 @@ def robot_seul(theta=0.0, x=1.0):
     return Robot(x, 1.25, theta, 0.08, groupe=1)  # la lumière est à (1.25, 1.25)
 
 
+# ---------- combinaison des comportements (équation 1) ----------
+
+def test_combinaison_vecteurs_article(monkeypatch):
+    """
+    Vérifie que le contrôleur Article combine correctement l'attraction, le mouvement aléatoire et la répulsion conformément à l'équation 1 de l'article.
+    """
+    robot = Robot(1.00, 1.25, 0.0, 0.08)
+    voisin = Robot(1.12, 1.25, 0.0, 0.08)
+
+    sim = creer([robot, voisin])
+
+    # Imposer une direction aléatoire verticale.
+    monkeypatch.setattr(sim.controleur, "calculer_mouvement_aleatoire", lambda: (0.0, 1.0))
+
+    # Calculer le vecteur résultant.
+    dx, dy = sim.controleur.calculer_direction_deplacement(robot)
+
+    # Attraction : (1.0, 0.0); Répulsion : (-0.8, 0.0); Aléatoire pondéré : (0.0, 0.6)
+    assert (dx, dy) == pytest.approx((0.2, 0.6))
+
 # ---------- répulsion (équation 2) et plafond f(.) ----------
 
 def test_repulsion_k_fois_chevauchement_en_cm():
@@ -53,6 +73,21 @@ def test_le_robot_suppose_le_meme_rayon_chez_ses_voisins():
     assert sim.controleur.calculer_repulsion(petit) == (0.0, 0.0)
     # Le grand suppose un rayon de 40 cm chez son voisin : portée 80 cm, chevauchement de 5 cm.
     assert sim.controleur.calculer_repulsion(grand) == pytest.approx((0.2 * 5, 0.0))
+
+
+def test_annulation_vecteurs_repulsion_article():
+    """
+    Vérifie que deux voisins situés à égale distance dans des directions opposées produisent une répulsion totale nulle.
+    """
+    robot = Robot(1.25, 1.25, 0.0, 0.08)
+    voisin_gauche = Robot(1.13, 1.25, 0.0, 0.08)
+    voisin_droit = Robot(1.37, 1.25, 0.0, 0.08)
+
+    sim = creer([robot, voisin_gauche, voisin_droit])
+
+    rx, ry = sim.controleur.calculer_repulsion(robot)
+
+    assert (rx, ry) == pytest.approx((0.0, 0.0), abs=1e-9)
 
 
 # ---------- cycle : scan, rotation, avance ----------

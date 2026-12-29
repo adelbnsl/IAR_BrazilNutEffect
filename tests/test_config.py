@@ -1,5 +1,5 @@
 import json
-
+import math
 import pytest
 
 from src.config import Parametres, ParametresControleur, appliquer_surcharges
@@ -162,3 +162,51 @@ def test_transmission_parametres_simulation():
     for robot in simulation.robots :
         assert robot.rayon_physique == pytest.approx(0.04)
         assert robot.distance_roues == pytest.approx(0.06)
+
+def test_mode_limites_par_defaut() :
+    """
+    Vérifie que le mode de limites de l'arène est fermé par défaut.
+    """
+    
+    # Créer une configuration avec les paramètres par défaut.
+    parametres = Parametres()
+    
+    # Vérifier le mode de limites de l'arène.
+    assert parametres.arene.mode_limites == "ferme"
+
+
+def test_validation_mode_limites() :
+    """
+    Vérifie que seuls les modes de limites fermé et périodique sont acceptés.
+    """
+    parametres = Parametres()
+    
+    # Vérifier que le mode fermé est accepté.
+    parametres.arene.mode_limites = "ferme"
+    parametres.valider()
+    
+    # Vérifier que le mode périodique est accepté.
+    parametres.arene.mode_limites = "periodique"
+    parametres.valider()
+    
+    # Vérifier qu'un mode inconnu est refusé.
+    parametres.arene.mode_limites = "invalide" 
+    with pytest.raises(ValueError) :
+        parametres.valider()
+    
+
+def test_transmission_mode_limites() :
+    """
+    Vérifie que le mode de limites défini dans la configuration est correctement transmis à la simulation.
+    """
+    parametres = Parametres()
+    
+    # Sélectionner le mode périodique.
+    parametres.arene.mode_limites = "periodique"
+    
+    # Créer la simulation avec cette config.
+    simulation = creer_simulation(b=3, graine=0, parametres=parametres)
+    
+    # Vérifie que la simulation utilise le mode périodique.
+    assert simulation.mode_limites == "periodique"
+

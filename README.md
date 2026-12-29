@@ -110,5 +110,85 @@ python main.py --config configs/article.json                       # animation
 python experiments/run_experiments.py --set controleur.mode=article  # protocole de l'article
 ```
 
-Hypothèse à vérifier : l'article ne donne pas l'unité de `2r - d` ; le code suppose des centimètres.
-Différence restante : la perception est exacte (pas de robots fusionnés ni masqués par la caméra).
+
+## Fidélité à l'article et limites de la simulation
+
+La simulation vise à reproduire les mécanismes de ségrégation collective présentés dans l'article de Chen et al. (2012). Certains aspects du comportement des robots réels sont cependant simplifiés afin de faciliter leur simulation et l'étude des phénomènes collectifs.
+
+### Paramètres de reproduction
+
+La configuration `configs/article.json` permet de reproduire les principaux paramètres de l'expérience originale.
+
+| Paramètre | Valeur |
+|---|---|
+| Dimensions de l'arène | 2,5 × 2,5 m |
+| Nombre de robots | 20 |
+| Rayon physique | 0,0375 m |
+| Distance entre les roues | 0,051 m |
+| Rayon virtuel de base | 0,08 m |
+| Valeurs de b | 1, 2, 3, 4, 5 |
+| Coefficient de répulsion | 0,2 |
+| Poids du mouvement aléatoire | 0,6 |
+| Plafond de répulsion | 6,4 |
+| Vitesse maximale | 0,128 m/s |
+| Durée du cycle comportemental | 5 s |
+| Durée d'une expérience | 1 200 s |
+| Nombre d'essais par valeur de b | 20 |
+
+### Perception des robots et de la lumière
+
+Dans l'expérience originale, les robots e-puck utilisent une caméra embarquée pour détecter leurs voisins et des capteurs infrarouges pour estimer la direction de la source lumineuse.
+
+Dans notre simulation, ces informations sont obtenues directement à partir des coordonnées des robots et de la source lumineuse.
+
+Cette approximation ne reproduit donc pas les erreurs de perception, les occultations ou la fusion visuelle de plusieurs robots.
+
+### Phase d'observation
+
+Dans l'article, chaque robot effectue une rotation sur lui-même pendant la phase d'observation de 2,4 secondes.
+
+Dans notre simulation, le robot reste immobile pendant cette phase, puisque les informations nécessaires sont accessibles directement.
+
+La durée totale du cycle comportemental reste néanmoins identique à celle de l'article.
+
+### Modélisation des collisions
+
+Les collisions sont gérées par une correction géométrique des chevauchements physiques entre les robots.
+
+Les robots concernés sont déplacés dans des directions opposées afin de respecter leur distance physique minimale.
+
+Cette approche ne reproduit pas précisément les forces de contact, les frottements, les glissements ou les imperfections mécaniques des robots réels.
+
+### Unité du calcul de répulsion
+
+Les distances sont exprimées en mètres dans le simulateur.
+
+Pour le contrôleur Article, les chevauchements virtuels sont convertis en centimètres avant l'application du coefficient de répulsion k = 0,2.
+
+Cette conversion constitue une hypothèse d'implémentation, car l'unité utilisée dans l'équation 2 n'est pas explicitement précisée dans l'article.
+
+### Cas particulier des rayons virtuels identiques
+
+Lorsque b = 1, les deux groupes possèdent le même rayon virtuel.
+
+L'application littérale de l'équation 5 donnerait alors une erreur de ségrégation nulle, indépendamment de la disposition des robots.
+
+Afin de permettre une comparaison avec les résultats expérimentaux de l'article, notre implémentation utilise les numéros des groupes pour définir l'ordre attendu lorsque les rayons virtuels sont identiques.
+
+Cette convention concerne uniquement le calcul de l'erreur de ségrégation et n'intervient pas dans le comportement des robots.
+
+### Validation de l'implémentation
+
+Des tests automatisés permettent de vérifier les principaux mécanismes du simulateur :
+
+- Cinématique des robots.
+- Détection et résolution des collisions.
+- Gestion des frontières fermées et périodiques.
+- Combinaison des comportements (équation 1).
+- Calcul de la répulsion virtuelle (équation 2).
+- Répartition des effectifs (équation 4).
+- Calcul de l'erreur de ségrégation (équation 5).
+- Transmission et validation des paramètres.
+- Reproductibilité des expériences.
+
+Ces tests permettent de vérifier le fonctionnement de l'implémentation. La validation scientifique de la reproduction nécessite également une comparaison quantitative avec les résultats expérimentaux de l'article.
