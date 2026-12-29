@@ -96,6 +96,44 @@ Les fautes de frappe et les valeurs incohérentes sont refusées avec un message
 
 Configurations d'exemple dans `configs/` : `ancien_main.json` (10 + 10 robots, rayons 0,10 m et 0,15 m) et `bruit_fort.json`.
 
+## Gestion des frontières de l'arène
+
+Le simulateur propose deux modes de gestion des frontières, configurables avec le paramètre `arene.mode_limites`.
+
+### Mode fermé (`ferme`)
+
+Les robots évoluent dans une arène délimitée par des murs.
+
+Lorsqu'un robot atteint une frontière, sa position est corrigée afin de maintenir l'intégralité de son corps physique à l'intérieur de l'arène.
+
+Ce mode est utilisé par défaut et correspond à la configuration de l'expérience originale.
+
+```bash
+python main.py --config configs/article.json --set arene.mode_limites=ferme
+```
+
+### Mode périodique (`periodique`)
+
+L'arène ne possède pas de murs physiques. Lorsqu'un robot traverse une frontière, il réapparaît du côté opposé en conservant son orientation.
+
+Les interactions entre robots prennent également en compte cette périodicité. Deux robots situés près de frontières opposées peuvent ainsi être considérés comme voisins.
+
+Le calcul des déplacements relatifs, des distances, des répulsions et des collisions utilise le déplacement minimal tenant compte des frontières périodiques.
+
+Ce mode est compatible avec les arènes carrées et rectangulaires au niveau du moteur de simulation.
+
+```bash
+python main.py --config configs/ancien_main.json --set arene.mode_limites=periodique
+```
+
+Pour désactiver l'attraction lumineuse avec le contrôleur simple :
+
+```bash
+python main.py --config configs/ancien_main.json --set arene.mode_limites=periodique --set controleur.poids_attraction=0
+```
+
+Les frontières périodiques permettent notamment d'étudier les comportements collectifs sans accumulation des robots contre les murs, dans le cadre des futures expériences sur l'agrégation spontanée et le phénomène de MIPS.
+
 ## Contrôleur fidèle à l'article
 
 Deux contrôleurs sont disponibles, au choix avec `controleur.mode` :
@@ -105,10 +143,35 @@ Deux contrôleurs sont disponibles, au choix avec `controleur.mode` :
 
 Le contrôleur `"article"` répète un cycle de 5 s, synchrone pour tous les robots : scan de 2,4 s (le robot est immobile), rotation de 1,3 s vers la direction choisie, puis avance de 1,3 s. La direction est choisie une fois par cycle : attraction (unitaire) + bruit pondéré par 0,6 (conservé tout le cycle) + répulsion `k (2r - d)` avec k = 0,2, plafonnée à 6,4. La vitesse est proportionnelle à la norme du vecteur (12,8 cm/s au maximum).
 
+### Exécution du contrôleur Article
+
+Lancer la visualisation :
+
 ```bash
-python main.py --config configs/article.json                       # animation
-python experiments/run_experiments.py --set controleur.mode=article  # protocole de l'article
+python main.py --config configs/article.json
 ```
+
+Afficher les paramètres utilisés :
+
+```bash
+python main.py --config configs/article.json --afficher-config
+```
+
+Lancer une expérience courte pour vérifier le fonctionnement du protocole :
+
+```bash
+python experiments/run_experiments.py --config configs/article.json --b 3 --essais 2 --duree 120 --sortie results/article_test
+```
+
+Lancer la campagne expérimentale complète de reproduction de l'article :
+
+```bash
+python experiments/run_experiments.py --config configs/article.json --b 1 2 3 4 5 --essais 20 --duree 1200 --sortie results/article_reproduction
+```
+
+La campagne complète comporte 100 essais indépendants, soit 20 essais pour chacune des cinq valeurs de b.
+
+Les données expérimentales, les graphiques et les paramètres utilisés sont enregistrés dans le dossier de résultats spécifié.
 
 
 ## Fidélité à l'article et limites de la simulation
@@ -192,3 +255,58 @@ Des tests automatisés permettent de vérifier les principaux mécanismes du sim
 - Reproductibilité des expériences.
 
 Ces tests permettent de vérifier le fonctionnement de l'implémentation. La validation scientifique de la reproduction nécessite également une comparaison quantitative avec les résultats expérimentaux de l'article.
+
+## Tests automatisés
+
+Le projet utilise `pytest` pour vérifier le bon fonctionnement des différents composants du simulateur.
+
+### Exécuter l'ensemble des tests
+
+Depuis la racine du projet :
+
+```powershell
+python -m pytest
+```
+
+### Afficher les résultats détaillés
+
+```powershell
+python -m pytest -v
+```
+
+### Tester uniquement le moteur de simulation
+
+```powershell
+python -m pytest tests/test_simulation.py -v
+```
+
+### Arrêter l'exécution au premier échec
+
+```powershell
+python -m pytest -x
+```
+
+Les tests sont regroupés dans le dossier `tests/`.
+
+Ils permettent notamment de détecter les régressions introduites lors de l'ajout de nouvelles fonctionnalités.
+
+Il est recommandé d'exécuter l'ensemble des tests après chaque modification importante du simulateur et avant de lancer une campagne expérimentale.
+
+
+## Résultats de la reproduction
+
+Nous avons réalisé 100 essais de 20 minutes simulées, avec 20 essais pour chaque valeur de b.
+
+| b | SE moyen (article) | SE moyen (simulation) | Essais sans erreur |
+|---:|---:|---:|---:|
+| 1 | 47,30 % | 54,07 % | 0/20 |
+| 2 | 1,31 % | 0 % | 20/20 |
+| 3 | 0,07 % | 0 % | 20/20 |
+| 4 | 0,49 % | 0 % | 20/20 |
+| 5 | 0,28 % | 0 % | 20/20 |
+
+On retrouve le comportement décrit dans l'article : les petits robots se regroupent autour de la lumière tandis que les grands s'éloignent du centre. Lorsque les rayons virtuels sont identiques (b = 1), les deux groupes restent mélangés.
+
+Les différences avec l'article peuvent notamment s'expliquer par les simplifications de notre simulation.
+
+Les données et les graphiques sont disponibles dans `results/article_reproduction/`.
