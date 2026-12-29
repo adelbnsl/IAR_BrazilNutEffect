@@ -6,7 +6,7 @@ import math
 import random
 
 from src.config import Parametres
-from src.controller import Controleur, ControleurArticle
+from src.controller import Controleur, ControleurArticle, ControleurMIPS
 from src.robot import Robot
 from src.simulation import Simulation
 
@@ -90,6 +90,8 @@ def creer_simulation(b, graine, parametres=None):
     simulation = Simulation(p.arene.cote, p.arene.cote, robots, p.simulation.dt, nb_iterations_collisions=p.simulation.nb_iterations_collisions, tolerance_collision=p.simulation.tolerance_collision, mode_limites=p.arene.mode_limites)
     if p.controleur.mode == "article":
         simulation.controleur = ControleurArticle(simulation, p.article)
+    elif p.controleur.mode == "mips" :
+        simulation.controleur = ControleurMIPS(simulation, p.mips)
     else:
         simulation.controleur = Controleur(simulation, p.controleur)
     return simulation

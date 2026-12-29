@@ -1,6 +1,6 @@
 import math
 import random
-from src.config import ParametresArticle, ParametresControleur
+from src.config import ParametresArticle, ParametresControleur, ParametresMIPS
 
 
 class Controleur :
@@ -208,7 +208,12 @@ class Controleur :
         # Appliquer les vitesses calculées au robot.
         robot.vitesse_gauche = vg
         robot.vitesse_droite = vd
-
+    
+    def gerer_collisions(self, robots_en_collision):
+        """
+        Reçoit les robots impliquées dans une collision pendant le pas de simulation courant.
+        """
+        pass
 
 class ControleurArticle(Controleur) :
     """
@@ -373,3 +378,140 @@ class ControleurArticle(Controleur) :
 
         # Phase 3 : avance en ligne droite à la vitesse choisie.
         return (vitesse, vitesse)
+
+class ControleurMIPS(Controleur) :
+    """
+    Contrôleur permettant d'étudier le phénomène MIPS. Les robots se déplacent sans attraction lumineuse ni répulsion virtuelle.
+    Leur comportement repose sur :
+        - Une vitesse d'avance.
+        - Une persistance de la direction.
+        - Des réorientations aléatoires.
+        - Des interactions physiques lors des collisions.
+    L'objectif est d'observer si des agrégats peuvent apparaître spontanément.
+    """
+    def __init__(self, simulation, parametres=None) :
+        self.simulation = simulation
+        self.parametres = (parametres if parametres is not None else ParametresMIPS())
+        
+        # Etat individuel de chaque robots.
+        self.etats = {}
+        
+        # Robots impliquées dans une collision au pas précédent.
+        self.collisions_precedentes = set()
+        
+    def initialiser_etat(self, robot) :
+        """
+        Initialise l'état individuel d'un robot lors de sa 1ère utilisation par le contrôleur MIPS.
+        """
+        self.etats[id(robot)] = {
+            "orientation_cible": robot.theta, "temps_restant": random.uniform(0.0, self.parametres.duree_persistance), "en_rotation": False
+        }
+    
+    def recuperer_etat(self, robot) :
+        """
+        Retourne l'état individuel du robot. Si le robot ne possède pas encore d'état, celui-ci est automatiquement initialisé.
+        """
+        identifiant = id(robot)
+        if identifiant not in self.etats :
+            self.initialiser_etat(robot)
+        return self.etats[identifiant]
+    
+    def choisir_nouvelle_orientation(self, robot) :
+        """
+        Choisit une nouvelle orientation aléatoire pour le robot et déclenche sa phase de rotation.
+        """
+        etat = self.recuperer_etat(robot)
+        
+        # Choix d'une nouvelle orientation en radians.
+        etat["orientation_cible"] = random.uniform(-math.pi, math.pi)
+        
+        # Le robot entre dans sa phase de réorientation.
+        etat["en_rotation"] = True
+    
+    def calculer_vitesses_rotation(self, robot) :
+        """
+        Calcule les vitesses des roues nécessaires pour atteindre l'orientation cible du robot.
+        La rotation respecte la vitesse angulaire maximale et évite de dépasser l'orientation cible.
+        """
+        etat = self.recuperer_etat(robot)
+        
+        # Calcul de l'écart entre les 2 orientations.
+        ecart = etat["orientation_cible"] - robot.theta
+        
+        # Normalisation de l'écart entre -pi et pi.
+        ecart = (ecart + math.pi) % (2 * math.pi) - math.pi
+        
+        # Vitesse angulaire nécessaire pour atteindre la cible.
+        omega = ecart / self.simulation.dt
+        
+        # Limitation de la vitesse angulaire.
+        omega_max = self.parametres.vitesse_angulaire_max
+        omega = max(-omega_max, min(omega_max, omega))
+        
+        # Conversion en vitesses des 2 roues.
+        vitesse_gauche = -omega * robot.distance_roues / 2
+        vitesse_droite = omega * robot.distance_roues / 2 
+        return vitesse_gauche, vitesse_droite
+    
+    def calculer_vitesses_roues(self, robot):
+        """
+        Gère les 2 phases du comportement MIPS :
+            - Avance en ligne droite pendant une durée donnée.
+            - Rotation vers une nouvelle orientation aléatoire.
+        Le compteur de persistance diminue uniquement pendantn la phase d'avance.
+        """
+        etat = self.recuperer_etat(robot)
+        dt = self.simulation.dt
+        
+        # Phase de rotation.
+        if etat["en_rotation"] :
+            ecart = etat["orientation_cible"] - robot.theta
+            ecart = (ecart + math.pi) % (2 * math.pi) - math.pi
+            
+            # Vérification de l'orientation cible.
+            if abs(ecart) < 1e-6 :
+                
+                # Fin de rotation.
+                etat["en_rotation"] = False
+                
+                # Début d'une nouvelle période de persistance.
+                etat["temps_restant"] = (self.parametres.duree_persistance)
+            else :
+                return self.calculer_vitesses_rotation(robot)
+        if etat["temps_restant"] <= 1e-9 :
+            self.choisir_nouvelle_orientation(robot)
+            return self.calculer_vitesses_rotation(robot)
+        
+        # Phase d'avance en ligne droite.
+        etat["temps_restant"] = max(0.0, etat["temps_restant"] - dt)
+        
+        vitesse = self.parametres.vitesse_lineaire
+        return vitesse, vitesse 
+    
+    def gerer_collisions(self, robots_en_collision):
+        """
+        Déclenche une réorientation des robots après une collision si cette fonctionnalité est activée dans la configuration.
+        """
+        
+        # Identifier les robots nouvellement entrés en collision.
+        nouvelles_collisions = robots_en_collision - self.collisions_precedentes
+
+        # Mémoriser les collisions pour le prochain pas de simulation.
+        self.collisions_precedentes = robots_en_collision.copy()
+
+        # Vérifier si la réorientation après collision est activée.
+        if not self.parametres.reorientation_collision :
+            return
+        
+        for robot in self.simulation.robots :
+            
+            # Ignorer les robots qui n'ont pas subi de collision.
+            if robot not in nouvelles_collisions :
+                continue
+            
+            etat = self.recuperer_etat(robot)
+            
+            # Ne pas interrompre une rotation déjà en cours.
+            if not etat["en_rotation"] :
+                self.choisir_nouvelle_orientation(robot)
+            

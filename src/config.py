@@ -48,8 +48,9 @@ class ParametresRobot:
 
 @dataclass
 class ParametresControleur:
-    mode: str = _param("simple", "-", "Contrôleur utilisé : \"simple\" (celui du projet, paramètres ci-dessous) "
-                                      "ou \"article\" (fidèle à l'article, paramètres de la section [article]).")
+    mode: str = _param("simple", "-", "Contrôleur utilisé : \"simple\" (contrôleur initial), "
+                                  "\"article\" (fidèle à l'article) "
+                                  "ou \"mips\" (agrégation spontanée).")
     poids_attraction: float = _param(1.0, "-", "Poids de l'attraction vers la lumière (article : 1).")
     poids_repulsion: float = _param(10.0, "-", "Poids de la répulsion entre robots. Appliqué à des chevauchements en mètres.")
     poids_aleatoire: float = _param(0.1, "-", "Poids du mouvement aléatoire, qui joue le rôle de la vibration (article : 0.6).")
@@ -77,6 +78,13 @@ class ParametresSimulation:
     nb_iterations_collisions: int = _param(20, "-", "Passages de correction des collisions à chaque pas.")
     tolerance_collision: float = _param(0.0001, "m", "Chevauchement physique toléré entre deux robots.")
 
+@dataclass
+class ParametresMIPS:
+    """ Paramètres du contrôleur MIPS."""
+    vitesse_lineaire: float = _param(0.05, "m/s", "Vitesse d'avance du robot." )
+    vitesse_angulaire_max: float = _param(2.0, "rad/s", "Vitesse maximale de réorientation du robot.")
+    duree_persistance: float = _param(5.0, "s", "Durée pendant laquelle le robot conserve sa direction.")
+    reorientation_collision : bool = _param(False, "-", "Active la reorientation du robot après une collision.")
 
 @dataclass
 class ParametresGroupes:
@@ -113,6 +121,7 @@ class Parametres:
     robot: ParametresRobot = field(default_factory=ParametresRobot)
     controleur: ParametresControleur = field(default_factory=ParametresControleur)
     article: ParametresArticle = field(default_factory=ParametresArticle)
+    mips: ParametresMIPS = field(default_factory=ParametresMIPS)
     simulation: ParametresSimulation = field(default_factory=ParametresSimulation)
     groupes: ParametresGroupes = field(default_factory=ParametresGroupes)
     placement: ParametresPlacement = field(default_factory=ParametresPlacement)
@@ -217,7 +226,7 @@ class Parametres:
         exiger(c.vitesse_angulaire_max > 0, "controleur.vitesse_angulaire_max doit être > 0.")
         exiger(c.kp_rotation > 0, "controleur.kp_rotation doit être > 0.")
 
-        exiger(c.mode in ("simple", "article"), 'controleur.mode doit valoir "simple" ou "article".')
+        exiger(c.mode in ("simple", "article", "mips"), 'controleur.mode doit valoir "simple", "article" ou "mips".')
 
         a = self.article
         exiger(a.poids_attraction >= 0 and a.poids_aleatoire >= 0 and a.k_repulsion >= 0,
@@ -228,6 +237,10 @@ class Parametres:
         exiger(a.duree_scan >= 0 and a.duree_rotation >= 0, "article.duree_scan et article.duree_rotation doivent être >= 0.")
         exiger(a.duree_scan + a.duree_rotation < a.duree_cycle,
                "article.duree_scan + article.duree_rotation doit être < article.duree_cycle (il faut du temps pour avancer).")
+        m = self.mips
+        exiger(m.vitesse_lineaire >= 0, "mips.vitesse_lineaire doit être >= 0.")
+        exiger(m.vitesse_angulaire_max > 0,"mips.vitesse_angulaire_max doit être > 0.")
+        exiger(m.duree_persistance > 0,"mips.duree_persistance doit être > 0.")
 
         exiger(self.simulation.dt > 0, "simulation.dt doit être > 0.")
         exiger(self.simulation.nb_iterations_collisions >= 1, "simulation.nb_iterations_collisions doit être >= 1.")
@@ -294,10 +307,16 @@ def _convertir(nom, valeur, valeur_defaut, champ):
         if not isinstance(valeur, str):
             raise ValueError(f"{nom} doit être un texte, par exemple \"article\" (reçu : {valeur!r}).")
         return valeur
+    
+    if isinstance(valeur_defaut, bool) :
+            if not isinstance(valeur, bool) :
+                raise ValueError("Une valeur booléenne est attendue.")
+            return valeur
 
     if isinstance(valeur, bool) or not isinstance(valeur, (int, float)):
         raise ValueError(f"{nom} doit être un nombre (reçu : {valeur!r}).")
 
+    
     if isinstance(valeur_defaut, int):
         if isinstance(valeur, float) and not valeur.is_integer():
             raise ValueError(f"{nom} doit être un entier (reçu : {valeur!r}).")

@@ -1,0 +1,17 @@
+{
+    "_commentaire": "Etude de l'agregation spontanee sans attraction lumineuse.",
+    "arene": {
+        "mode_limites": "periodique"
+    },
+    "controleur": {
+        "mode": "mips"
+    },
+    "mips": {
+        "vitesse_lineaire": 0.05,
+        "vitesse_angulaire_max": 2.0,
+        "duree_persistance": 5.0
+    },
+    "visualisation": {
+        "b": 1.0
+    }
+}

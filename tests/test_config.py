@@ -210,3 +210,27 @@ def test_transmission_mode_limites() :
     # Vérifie que la simulation utilise le mode périodique.
     assert simulation.mode_limites == "periodique"
 
+def test_parametres_mips_par_defaut():
+    """Vérifie les valeurs initiales des paramètres MIPS."""
+    p = Parametres()
+
+    assert p.mips.vitesse_lineaire == 0.05
+    assert p.mips.vitesse_angulaire_max == 2.0
+    assert p.mips.duree_persistance == 5.0
+
+
+def test_surcharges_parametres_mips():
+    """Vérifie la modification des paramètres MIPS."""
+    p = appliquer_surcharges(Parametres(), ["controleur.mode=mips", "mips.vitesse_lineaire=0.08", "mips.vitesse_angulaire_max=1.0", "mips.duree_persistance=10.0"])
+
+    assert p.controleur.mode == "mips"
+    assert p.mips.vitesse_lineaire == 0.08
+    assert p.mips.vitesse_angulaire_max == 1.0
+    assert p.mips.duree_persistance == 10.0
+
+
+@pytest.mark.parametrize("surcharge", ["mips.vitesse_lineaire=-0.05", "mips.vitesse_angulaire_max=0", "mips.vitesse_angulaire_max=-1", "mips.duree_persistance=0", "mips.duree_persistance=-5"])
+def test_parametres_mips_invalides(surcharge):
+    """Vérifie que les paramètres incohérents sont refusés."""
+    with pytest.raises(ValueError):
+        appliquer_surcharges(Parametres(), [surcharge])

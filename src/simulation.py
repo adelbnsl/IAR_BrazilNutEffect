@@ -46,6 +46,9 @@ class Simulation:
         
         # Contrôleur autonome associé à la simulation.
         self.controleur = None
+        
+        # Ensemble des robots impliqués dans une collision pendant le pas de simulation courant.
+        self.robots_en_collision = set()
     
     def effectuer_pas(self):
         """ 
@@ -56,6 +59,8 @@ class Simulation:
         2. Vérifie que chaque robot reste dans l'arène.
         3. Met à jour le temps écoulé dans la simulation.
         """
+        # Réinitialiser les collisions du pas précédent.
+        self.robots_en_collision.clear()
         
         # Mettre à jour les commandes des robots si un contrôleur autonome est associé.
         if self.controleur is not None :
@@ -87,8 +92,12 @@ class Simulation:
             if chevauchement_max <= self.tolerance_collision :
                 break
             
+        # Informer le contrôleur des collisions du pas courant.
+        if self.controleur is not None :
+            self.controleur.gerer_collisions(self.robots_en_collision)
         # Avancer le temps de simulation.
         self.temps += self.dt
+        
         
     
     def gerer_limites(self, robot):
@@ -316,6 +325,10 @@ class Simulation:
         # Aucun chevauchement. 
         if distance >= distance_min :
             return
+        
+        # Enrengistrer les 2 robots impliqués dans la collision.
+        self.robots_en_collision.add(robot1)
+        self.robots_en_collision.add(robot2)
         
         # Cas particulier : centres exactement superposées.
         if distance == 0 :
