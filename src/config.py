@@ -84,7 +84,8 @@ class ParametresMIPS:
     vitesse_lineaire: float = _param(0.05, "m/s", "Vitesse d'avance du robot." )
     vitesse_angulaire_max: float = _param(2.0, "rad/s", "Vitesse maximale de réorientation du robot.")
     duree_persistance: float = _param(5.0, "s", "Durée pendant laquelle le robot conserve sa direction.")
-    reorientation_collision : bool = _param(False, "-", "Active la reorientation du robot après une collision.")
+    reorientation_collision: bool = _param(False, "-", "Active la reorientation du robot après une collision.")
+    coefficient_proximite: float = _param(1.2, "-", "Coefficient multiplicateur de la distance de contact pour la détection des agregats.")
 
 @dataclass
 class ParametresGroupes:
@@ -220,8 +221,7 @@ class Parametres:
         exiger(self.robot.distance_roues > 0, "robot.distance_roues doit être > 0.")
 
         c = self.controleur
-        exiger(c.poids_attraction >= 0 and c.poids_repulsion >= 0 and c.poids_aleatoire >= 0,
-               "Les poids du contrôleur doivent être >= 0.")
+        exiger(c.poids_attraction >= 0 and c.poids_repulsion >= 0 and c.poids_aleatoire >= 0, "Les poids du contrôleur doivent être >= 0.")
         exiger(c.vitesse_lineaire >= 0, "controleur.vitesse_lineaire doit être >= 0.")
         exiger(c.vitesse_angulaire_max > 0, "controleur.vitesse_angulaire_max doit être > 0.")
         exiger(c.kp_rotation > 0, "controleur.kp_rotation doit être > 0.")
@@ -235,12 +235,13 @@ class Parametres:
                "article.plafond_repulsion doit être >= 0 et la somme des poids maximale > 0.")
         exiger(a.vitesse_max > 0, "article.vitesse_max doit être > 0.")
         exiger(a.duree_scan >= 0 and a.duree_rotation >= 0, "article.duree_scan et article.duree_rotation doivent être >= 0.")
-        exiger(a.duree_scan + a.duree_rotation < a.duree_cycle,
-               "article.duree_scan + article.duree_rotation doit être < article.duree_cycle (il faut du temps pour avancer).")
+        exiger(a.duree_scan + a.duree_rotation < a.duree_cycle, "article.duree_scan + article.duree_rotation doit être < article.duree_cycle (il faut du temps pour avancer).")
+        
         m = self.mips
         exiger(m.vitesse_lineaire >= 0, "mips.vitesse_lineaire doit être >= 0.")
         exiger(m.vitesse_angulaire_max > 0,"mips.vitesse_angulaire_max doit être > 0.")
         exiger(m.duree_persistance > 0,"mips.duree_persistance doit être > 0.")
+        exiger(m.coefficient_proximite >= 1.0, "mips.coefficient_proximite doit être supérieur ou égal à 1.")
 
         exiger(self.simulation.dt > 0, "simulation.dt doit être > 0.")
         exiger(self.simulation.nb_iterations_collisions >= 1, "simulation.nb_iterations_collisions doit être >= 1.")
@@ -250,19 +251,14 @@ class Parametres:
         exiger(g.n_robots >= 2, "groupes.n_robots doit être >= 2.")
         exiger(g.rayon_base > 0, "groupes.rayon_base doit être > 0.")
         if g.effectifs is not None:
-            exiger(isinstance(g.effectifs, list) and len(g.effectifs) == 2
-                   and all(isinstance(e, int) and e >= 0 for e in g.effectifs),
-                   "groupes.effectifs doit être null ou une liste de 2 entiers, par exemple [10, 10].")
-            exiger(sum(g.effectifs) == g.n_robots,
-                   f"groupes.effectifs ({g.effectifs}) doit sommer à groupes.n_robots ({g.n_robots}).")
+            exiger(isinstance(g.effectifs, list) and len(g.effectifs) == 2 and all(isinstance(e, int) and e >= 0 for e in g.effectifs), "groupes.effectifs doit être null ou une liste de 2 entiers, par exemple [10, 10].")
+            exiger(sum(g.effectifs) == g.n_robots, f"groupes.effectifs ({g.effectifs}) doit sommer à groupes.n_robots ({g.n_robots}).")
 
         exiger(self.placement.pas_grille > 0, "placement.pas_grille doit être > 0.")
+        exiger(self.placement.pas_grille >=  2 * self.robot.rayon_physique, "placement.pas_grille doit être >= au diamètre physique des robots.")
         exiger(self.placement.taille_grille >= 1, "placement.taille_grille doit être >= 1.")
-        exiger(g.n_robots <= self.placement.taille_grille ** 2,
-               f"Pas assez de points de départ : {g.n_robots} robots pour une grille de "
-               f"{self.placement.taille_grille}x{self.placement.taille_grille}.")
-        exiger((self.placement.taille_grille - 1) * self.placement.pas_grille < self.arene.cote,
-               "La grille de départ dépasse de l'arène (placement.pas_grille ou taille_grille trop grand).")
+        exiger(g.n_robots <= self.placement.taille_grille ** 2, f"Pas assez de points de départ : {g.n_robots} robots pour une grille de {self.placement.taille_grille}x{self.placement.taille_grille}.")
+        exiger((self.placement.taille_grille - 1) * self.placement.pas_grille + 2 * self.robot.rayon_physique <= self.arene.cote, "La grille de départ ne laisse pas assez de place pour les robots aux bords de l'arène.")
 
         e = self.experience
         exiger(len(e.valeurs_b) >= 1 and all(b > 0 for b in e.valeurs_b), "experience.valeurs_b doit contenir des valeurs > 0.")

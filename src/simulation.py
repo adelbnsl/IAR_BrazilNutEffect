@@ -228,6 +228,100 @@ class Simulation:
                 voisins.append(autre_robot)
         return voisins
     
+    def sont_voisins_physiques(self, robot1, robot2, coefficient_proximite=1.2) :
+        """
+        Détermine si 2 robots sont suffisament proches pour être considérées comme voisins dans un agrégat.
+        La distance maximale dépend des rayons physiques des 2 robots et du coefficient de proximité.
+        """
+        distance = self.calculer_distance_robots(robot1, robot2)
+        
+        distance_max = coefficient_proximite * (robot1.rayon_physique + robot2.rayon_physique)
+        return distance <= distance_max
+    
+    def construire_graphe_proximite(self, coefficient_proximite=1.2) :
+        """
+        Construit un graphe non orienté représentant les relations de proximité physique entre les robots.
+        Chaque robot est associé à la liste de ses voisins. Les robots isolés sont également présents dans le graphe.
+        """
+        # Initialiser le graphe avec tout les robots.
+        graphe = {robot: [] for robot in self.robots}
+        
+        # Parcourir chaque paire de robots 1 seule fois.
+        for i in range(len(self.robots)) :
+            for j in range(i + 1, len(self.robots)) :
+                robot1 = self.robots[i]
+                robot2 = self.robots[j]
+                
+                # Vérifier si les 2 robots sont suffisamment proches.
+                if self.sont_voisins_physiques(robot1, robot2, coefficient_proximite) :
+                    
+                    # Ajouter la relation dans les 2 sens.
+                    graphe[robot1].append(robot2)
+                    graphe[robot2].append(robot1)
+        return graphe
+    
+    def calculer_composantes_connexes(self, coefficient_proximite=1.2) :
+        """
+        Identifie les composantes connexes du graphe de proximité. 
+        Chaque composante contient les robots reliés directement ou indirectement par des relations de proximité.
+        Les robots isolé constituent des composantes de taille 1.
+        """
+        graphe = self.construire_graphe_proximite(coefficient_proximite)
+        
+        visites = set()
+        composantes = []
+        
+        # Parcourir tous les robots du graphe.
+        for robot in graphe :
+            # Ignorer les robots déjà associé à une composante.
+            if robot in visites :
+                continue
+            
+            composante = []
+            pile = [robot]
+            visites.add(robot)
+            
+            # Parcours en profondeur.
+            while pile :
+                robot_courant = pile.pop()
+                composante.append(robot_courant)
+                
+                # Explorer les voisins non visités.
+                for voisin in graphe[robot_courant] :
+                    if voisin not in visites :
+                        visites.add(voisin)
+                        pile.append(voisin)
+            # Enrengistrer la composante complète.
+            composantes.append(composante)
+        return composantes
+    
+    def calculer_metriques_agregation(self, coefficient_proximite=1.2) :
+        """
+        Calcule les principales métriques d'agrégation des robots. Un agrégat est une composante connexe contenant au moins 2 robots.
+        Retourne :
+            - Le nombre d'agrégats.
+            - La taille du plus grand agrégat.
+            - La proportion de robots agrégés (entre 0 et 1).
+        """
+        composantes = self.calculer_composantes_connexes(coefficient_proximite)
+        
+        # Exclure les robots isolés.
+        agregats = [composante for composante in composantes if len(composante) >= 2]
+        
+        # Calculer le nombre d'agrégats.
+        nombre_agregats = len(agregats)
+        
+        # Calculer la taille du plus grand agrégat.
+        taille_max = max((len(agregat) for agregat in agregats), default=0)
+        
+        # Calculer le nombre total de robots agrégés.
+        nombre_robots_agreges = sum(len(agregat) for agregat in agregats)
+        
+        # Eviter une division par 0 si la simulation est vide.
+        proportion_agreges = (nombre_robots_agreges / len(self.robots) if self.robots else 0.0)
+        
+        return {"nombre_agregats": nombre_agregats, "taille_max": taille_max, "proportion_agreges": proportion_agreges}
+                          
     def calculer_chevauchement_virtuel(self, robot, voisin): 
         """ 
         Calcule le chevauchement virtuel entre un robot et un voisin. 

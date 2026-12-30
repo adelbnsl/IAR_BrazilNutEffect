@@ -55,11 +55,27 @@ def lancer_essai(tache):
     pas_mesure = max(1, int(round(parametres.experience.periode_mesure / dt)))
 
     serie = [(simulation.temps, simulation.calculer_erreur_segregation())]
+    serie_agregation = []
+    
+    # Les métriques d'agrégation sont calculées seulement en mode MIPS.
+    mode_mips = parametres.controleur.mode == "mips"
+    
+    # 1ère mesure avant le début des déplacements.
+    if mode_mips :
+        metriques = simulation.calculer_metriques_agregation(parametres.mips.coefficient_proximite)
+        
+        serie_agregation.append((simulation.temps, metriques["nombre_agregats"], metriques["taille_max"], metriques["proportion_agreges"]))
+    
+    
     for pas in range(1, nb_pas + 1):
         simulation.effectuer_pas()
         if pas % pas_mesure == 0 or pas == nb_pas:
             serie.append((simulation.temps, simulation.calculer_erreur_segregation()))
-
+            
+            # Enrengistrement des métriques d'agrégation.
+            if mode_mips :
+                metriques = simulation.calculer_metriques_agregation(parametres.mips.coefficient_proximite)
+                serie_agregation.append((simulation.temps, metriques["nombre_agregats"], metriques["taille_max"], metriques["proportion_agreges"]))
     # Distances finales au centre, par groupe.
     distances = [(robot.groupe, simulation.calculer_distance_centre(robot)) for robot in simulation.robots]
     petits = [d for g, d in distances if g == 1]
@@ -79,6 +95,7 @@ def lancer_essai(tache):
         "resume": resume,
         "serie": [(b, tache["essai"], t, se) for t, se in serie],
         "distances": [(b, tache["essai"], g, d) for g, d in distances],
+        "serie_agregation": [(b, tache["essai"], t, nombre, taille, proportion) for t, nombre, taille, proportion in serie_agregation]
     }
 
 
@@ -120,6 +137,14 @@ def sauvegarder(dossier, resultats, parametres):
         os.path.join(dossier, "distances_finales.csv"), ["b", "essai", "groupe", "distance"],
         [ligne for r in resultats for ligne in r["distances"]],
     )
+    
+    # Enrengistrer les métriques d'agrégation en mode MIPS.
+    if parametres.controleur.mode == "mips": 
+        ecrire_csv(
+            os.path.join(dossier, "serie_agregation.csv"),
+            ["b", "essai", "temps", "nombre_agregats", "taille_max", "proportion_agreges"],
+            [ligne for r in resultats for ligne in r["serie_agregation"]]
+        )
 
 
 def afficher_resume(dossier):
