@@ -10,7 +10,7 @@ class Simulation:
         - Suivre le temps écoulé.
         - Gérer ultérieurement les déplacements et les interactions entre robots.
     """
-    def __init__(self, largeur, hauteur, robots, dt, nb_iterations_collisions =None, tolerance_collision=None, mode_limites=None):
+    def __init__(self, largeur, hauteur, robots, dt, nb_iterations_collisions =None, tolerance_collision=None, mode_limites=None, forme=None):
         
         # Récupérer les paramètres de simulation par défaut.
         parametres = ParametresSimulation()
@@ -21,6 +21,20 @@ class Simulation:
         # Dimensions de l'arène (en mètres).
         self.largeur = largeur
         self.hauteur = hauteur
+        
+        # Forme de l'arène : carré ou losange.
+        self.forme = (parametres_arene.forme if forme is None else forme)
+        
+        # Adapter les dimensions si l'arène est un losange.
+        if self.forme == "losange" :
+            # Conserver la surgace de l'arène de référence.
+            surface = largeur * hauteur
+            
+            # Calculer la petite diagonale du losange.
+            self.largeur = math.sqrt(2 * surface / math.sqrt(3))
+            
+            # Grande diagonale.
+            self.hauteur = self.largeur * math.sqrt(3)
         
         # Type de limites de l'arène : ferme ou périodique.
         self.mode_limites = (parametres_arene.mode_limites if mode_limites is None else mode_limites)
@@ -99,6 +113,88 @@ class Simulation:
         self.temps += self.dt
         
         
+    def est_dans_losange(self, robot) :
+        """
+        Vérifie si le robot se trouve entièrement à l'intérieur de l'arène en losange. Le rayon physique est pris en compte afin d'empêcher le corps du robot de dépasser les murs.
+        
+        Retourne True si le robot est entièrement dans le losange. False sinon.
+        """
+        
+        # Demi-diagonales du losange.
+        a = self.largeur / 2
+        b = self.hauteur / 2
+        
+        # Position du robot relativement au centre.
+        dx = robot.x - a
+        dy = robot.y - b
+        
+        # Marge nécessaire pour respecter le rayon physique.
+        r = robot.rayon_physique
+        marge = r * math.sqrt(1 / a**2 + 1 / b**2)
+        
+        # Vérifier que le robot respecte les limites.
+        valeur = abs(dx) / a + abs(dy) / b
+        
+        return valeur <= 1 - marge
+    
+    def corriger_position_losange(self, robot) :
+        """
+        Replace un robot à l'intérieur du losange lorsqu'il dépasse les limites de l'arène. La correction correspond à la projection du centre du robot sur le segment autorisé le plus proche.
+        """
+        # Aucune correction si le robot est déjà dans l'arène.
+        if self.est_dans_losange(robot) :
+            return
+        
+        # Demi-diagonales et coordonnées du centre.
+        a = self.largeur / 2
+        b = self.hauteur / 2
+        
+        # Prendre en compte le rayon physique du robot.
+        r = robot.rayon_physique
+        marge = r * math.sqrt(1 / a**2 + 1 / b**2)
+        facteur = 1 - marge
+        
+        if facteur < 0 :
+            raise ValueError("Le robot est trop grand pour le losange.")
+        
+        # Sommet du losange accessible au centre du robot.
+        sommets = [(a + a * facteur, b), (a, b + b * facteur), (a - a * facteur, b), (a, b - b * facteur)]
+        distance_min = math.inf
+        meilleure_position = (a,b)
+        
+        # Parcourir les 4 sergments du losange.
+        for i in range(4) :
+            x1, y1 = sommets[i]
+            x2, y2 = sommets[(i + 1) % 4]
+            
+            # Vecteur représentant le segment.
+            vx = x2 - x1
+            vy = y2 - y1
+            
+            longueur_carre = vx**2 + vy**2
+            
+            if longueur_carre == 0 :
+                continue
+            
+            # Projection du robot sur le segment.
+            t = ((robot.x - x1) * vx + (robot.y - y1) * vy) /longueur_carre
+            
+            # Maintenir la projection sur le segment.
+            t = max(0.0, min(1.0, t))
+            px = x1 + t * vx
+            py = y1 + t * vy
+            
+            # Distance entre le robot et sa projection.
+            distance = math.hypot(robot.x - px, robot.y - py)
+            
+            # Conserver la projection la plus proche.
+            if distance < distance_min :
+                distance_min = distance
+                meilleure_position = (px, py)
+        
+        # Corriger la position du robot.
+        robot.x, robot.y = meilleure_position
+    
     
     def gerer_limites(self, robot):
         """ 
@@ -109,7 +205,12 @@ class Simulation:
             Paramètre :
             robot : robot dont on vérifie la position.
         """
-        if self.mode_limites == "periodique":
+        if self.forme == "losange" :
+            
+            # Corriger la position selon les murs inclinés.
+            self.corriger_position_losange(robot)
+        
+        elif self.mode_limites == "periodique":
             
             # Replacer le robot du coté opposé s'il traverse une frontière.
             robot.x = robot.x % self.largeur

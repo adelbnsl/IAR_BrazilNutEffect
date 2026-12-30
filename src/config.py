@@ -38,6 +38,7 @@ def _param(defaut, unite, aide):
 class ParametresArene:
     cote: float = _param(2.5, "m", "Côté de l'arène carrée. La source lumineuse est placée au centre.")
     mode_limites: str = _param("ferme", "-", "Type de limites de l'arène : ferme ou périodique.")
+    forme: str = _param("carre", "-", "Forme de l'arène : carré ou losange.")
 
 
 @dataclass
@@ -217,6 +218,8 @@ class Parametres:
 
         exiger(self.arene.cote > 0, "arene.cote doit être > 0.")
         exiger(self.arene.mode_limites in ("ferme", "periodique"), 'arene.mode_limites doit valoir "ferme" ou "periodique".')
+        exiger(self.arene.forme in ("carre", "losange"), 'arene.forme doit valoir "carré" ou "losange".')
+        exiger(self.arene.forme != "losange" or self.arene.mode_limites == "ferme", "Le losange est uniquement compatible avec les bords fermés.")
         exiger(self.robot.rayon_physique > 0, "robot.rayon_physique doit être > 0.")
         exiger(self.robot.distance_roues > 0, "robot.distance_roues doit être > 0.")
 

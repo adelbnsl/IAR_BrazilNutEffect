@@ -72,6 +72,20 @@ def creer_animation(simulation, parametres):
         # Effacer l'affichage précédent.
         ax.clear()
 
+        # Dessiner les murs de l'arène si elle est en losange.
+        if simulation.forme == "losange" :
+            
+            # Demi-diagonales du losange.
+            a = simulation.largeur / 2
+            b = simulation.hauteur / 2 
+            
+            # Coordonnées des 4 sommets.
+            sommets = [(a, 0), (simulation.largeur, b), (a, simulation.hauteur), (0, b)]
+            
+            # Dessiner le contour fermé du losange.
+            contour = plt.Polygon(sommets, closed=True, fill=False, edgecolor="black", linewidth=2)
+            ax.add_patch(contour)
+
         # Dessiner les robots.
         for i, robot in enumerate(simulation.robots):
 
