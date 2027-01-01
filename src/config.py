@@ -39,6 +39,7 @@ class ParametresArene:
     cote: float = _param(2.5, "m", "Côté de l'arène carrée. La source lumineuse est placée au centre.")
     mode_limites: str = _param("ferme", "-", "Type de limites de l'arène : ferme ou périodique.")
     forme: str = _param("carre", "-", "Forme de l'arène : carré ou losange.")
+    nombre_sources: int = _param(1, "-", "Nombre de sources lumineuses dans l'arène.")
 
 
 @dataclass
@@ -222,6 +223,7 @@ class Parametres:
         exiger(self.arene.forme != "losange" or self.arene.mode_limites == "ferme", "Le losange est uniquement compatible avec les bords fermés.")
         exiger(self.robot.rayon_physique > 0, "robot.rayon_physique doit être > 0.")
         exiger(self.robot.distance_roues > 0, "robot.distance_roues doit être > 0.")
+        exiger(self.arene.nombre_sources >= 1, "arene.nombre_sources doit être >= 1.")
 
         c = self.controleur
         exiger(c.poids_attraction >= 0 and c.poids_repulsion >= 0 and c.poids_aleatoire >= 0, "Les poids du contrôleur doivent être >= 0.")

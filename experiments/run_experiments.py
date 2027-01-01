@@ -3,7 +3,7 @@ Expériences de l'article (Chen et al., AAMAS 2012) en simulation.
 
 Pour chaque facteur de rayon b, on lance plusieurs essais de n robots répartis en
 2 groupes (rayons a et a*b). On mesure l'erreur de ségrégation (SE, équation 5)
-et les distances finales au centre, puis on écrit des CSV et des figures
+et les distances finales a la source lumineuse la plus proche, puis on écrit des CSV et des figures
 analogues aux figures 7, 8 et 9 de l'article.
 
 Tous les paramètres viennent de la configuration (voir src/config.py et config.json).
@@ -25,6 +25,7 @@ import json
 import os
 import sys
 import time
+import math
 from multiprocessing import Pool
 
 # Permet de lancer le script depuis n'importe où.
@@ -54,7 +55,7 @@ def lancer_essai(tache):
     nb_pas = int(round(parametres.experience.duree / dt))
     pas_mesure = max(1, int(round(parametres.experience.periode_mesure / dt)))
 
-    serie = [(simulation.temps, simulation.calculer_erreur_segregation())]
+    serie = [(simulation.temps, simulation.calculer_erreur_segregation(), simulation.calculer_proportion_paires_comparables())]
     serie_agregation = []
     
     # Les métriques d'agrégation sont calculées seulement en mode MIPS.
@@ -70,14 +71,14 @@ def lancer_essai(tache):
     for pas in range(1, nb_pas + 1):
         simulation.effectuer_pas()
         if pas % pas_mesure == 0 or pas == nb_pas:
-            serie.append((simulation.temps, simulation.calculer_erreur_segregation()))
+            serie.append((simulation.temps, simulation.calculer_erreur_segregation(), simulation.calculer_proportion_paires_comparables()))
             
             # Enrengistrement des métriques d'agrégation.
             if mode_mips :
                 metriques = simulation.calculer_metriques_agregation(parametres.mips.coefficient_proximite)
                 serie_agregation.append((simulation.temps, metriques["nombre_agregats"], metriques["taille_max"], metriques["proportion_agreges"]))
     # Distances finales au centre, par groupe.
-    distances = [(robot.groupe, simulation.calculer_distance_centre(robot)) for robot in simulation.robots]
+    distances = [(robot.groupe, simulation.calculer_distance_lumiere(robot)) for robot in simulation.robots]
     petits = [d for g, d in distances if g == 1]
     grands = [d for g, d in distances if g == 2]
 
@@ -88,12 +89,13 @@ def lancer_essai(tache):
         "n1": len(petits),
         "n2": len(grands),
         "se_final": serie[-1][1],
+        "proportion_paires_comparables_finale": serie[-1][2],
         "distance_moyenne_g1": sum(petits) / len(petits) if petits else float("nan"),
         "distance_moyenne_g2": sum(grands) / len(grands) if grands else float("nan"),
     }
     return {
         "resume": resume,
-        "serie": [(b, tache["essai"], t, se) for t, se in serie],
+        "serie": [(b, tache["essai"], t, se, proportion)for t, se, proportion in serie],
         "distances": [(b, tache["essai"], g, d) for g, d in distances],
         "serie_agregation": [(b, tache["essai"], t, nombre, taille, proportion) for t, nombre, taille, proportion in serie_agregation]
     }
@@ -103,7 +105,7 @@ def lancer_essai(tache):
 # Entrées / sorties
 # ----------------------------------------------------------------------------------------
 
-CHAMPS_ESSAIS = ["b", "essai", "graine", "n1", "n2", "se_final", "distance_moyenne_g1", "distance_moyenne_g2"]
+CHAMPS_ESSAIS = ["b", "essai", "graine", "n1", "n2", "se_final", "proportion_paires_comparables_finale", "distance_moyenne_g1", "distance_moyenne_g2"]
 
 
 def ecrire_csv(chemin, champs, lignes):
@@ -130,7 +132,7 @@ def sauvegarder(dossier, resultats, parametres):
         [[r["resume"][c] for c in CHAMPS_ESSAIS] for r in resultats],
     )
     ecrire_csv(
-        os.path.join(dossier, "serie_se.csv"), ["b", "essai", "temps", "se"],
+        os.path.join(dossier, "serie_se.csv"), ["b", "essai", "temps", "se", "proportio_paires_comparables"],
         [ligne for r in resultats for ligne in r["serie"]],
     )
     ecrire_csv(
@@ -154,12 +156,29 @@ def afficher_resume(dossier):
     lignes = lire_csv(os.path.join(dossier, "essais.csv"))
     valeurs_b = sorted({float(l["b"]) for l in lignes})
 
-    print("\n  b  | essais | SE moyen | SE médian | essais sans erreur")
-    print("-----+--------+----------+-----------+-------------------")
+    print("\n  b  | essais | valides | SE moyen | SE médian | essais sans erreur")
+    print("-----+--------+---------+----------+-----------+-------------------")
     for b in valeurs_b:
+        
+        # Récupérer toutes les erreurs de ségrégation.
         se = [float(l["se_final"]) for l in lignes if float(l["b"]) == b]
+        
+        # Conserver les valeurs finies.
+        se_valides = [v for v in se if math.isfinite(v)]
+        
+        # Compter les essais sans erreur parmi les essais valides.
         sans_erreur = sum(1 for v in se if v == 0.0)
-        print(f"{b:4g} | {len(se):6d} | {100 * statistics.mean(se):7.2f}% | {100 * statistics.median(se):8.2f}% | {sans_erreur}/{len(se)}")
+        
+        # Vérifier qu'au moins un essai est exploitable.
+        if se_valides :
+            moyenne = f"{100 * statistics.mean(se_valides):.2f}%"
+            mediane = f"{100 * statistics.median(se_valides):.2f}%"
+            parfaits = f"{sans_erreur}/{len(se_valides)}"
+        else :
+            moyenne = "N/A"
+            mediane = "N/A"
+            parfaits = "N/A"
+        print(f"{b:4g} | {len(se):6d} | {len(se_valides):7d} |{moyenne:>8} | {mediane:>9} | {parfaits}")
 
 
 # ----------------------------------------------------------------------------------------
@@ -178,7 +197,7 @@ def tracer_figures(dossier):
 
     # Figure 7 : SE final en fonction de b.
     fig, ax = plt.subplots(figsize=(6, 4.5))
-    donnees = [[float(l["se_final"]) for l in essais if float(l["b"]) == b] for b in valeurs_b]
+    donnees = [[float(l["se_final"]) for l in essais if float(l["b"]) == b and math.isfinite(float(l["se_final"]))]for b in valeurs_b]
     ax.boxplot(donnees, tick_labels=[f"{b:g}" for b in valeurs_b])
     ax.set_xlabel("Facteur de rayon b")
     ax.set_ylabel("Erreur de ségrégation (SE)")
@@ -189,7 +208,7 @@ def tracer_figures(dossier):
     fig.savefig(os.path.join(dossier, "figure_se_vs_b.png"), dpi=150)
     plt.close(fig)
 
-    # Figure 8 : distances finales au centre, par groupe.
+    # Figure 8 : distances finales à la source lumineuse la plus proche, par groupe.
     fig, ax = plt.subplots(figsize=(7, 4.5))
     largeur = 0.35
     for groupe, couleur, decalage in ((1, "tab:blue", -largeur / 2), (2, "tab:orange", largeur / 2)):
@@ -204,8 +223,8 @@ def tracer_figures(dossier):
     ax.set_xticks(range(1, len(valeurs_b) + 1))
     ax.set_xticklabels([f"{b:g}" for b in valeurs_b])
     ax.set_xlabel("Facteur de rayon b")
-    ax.set_ylabel("Distance au centre (m)")
-    ax.set_title("Distances finales au centre (bleu : petits, orange : grands)")
+    ax.set_ylabel("Distance à la source la plus proche (m)")
+    ax.set_title("Distances finales aux sources (bleu : petits, orange : grands)")
     ax.grid(True, alpha=0.3)
     fig.tight_layout()
     fig.savefig(os.path.join(dossier, "figure_distances_vs_b.png"), dpi=150)

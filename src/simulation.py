@@ -10,7 +10,7 @@ class Simulation:
         - Suivre le temps écoulé.
         - Gérer ultérieurement les déplacements et les interactions entre robots.
     """
-    def __init__(self, largeur, hauteur, robots, dt, nb_iterations_collisions =None, tolerance_collision=None, mode_limites=None, forme=None):
+    def __init__(self, largeur, hauteur, robots, dt, nb_iterations_collisions =None, tolerance_collision=None, mode_limites=None, forme=None, nombres_sources=None):
         
         # Récupérer les paramètres de simulation par défaut.
         parametres = ParametresSimulation()
@@ -36,8 +36,30 @@ class Simulation:
             # Grande diagonale.
             self.hauteur = self.largeur * math.sqrt(3)
         
+        # Récupérer le nombre de sources lumineuses.
+        self.nombres_sources = (parametres_arene.nombre_sources if nombres_sources is None else nombres_sources)
+        
+        # Liste des positions des sources lumineuses.
+        self.sources_lumineuses = []
+        
         # Type de limites de l'arène : ferme ou périodique.
         self.mode_limites = (parametres_arene.mode_limites if mode_limites is None else mode_limites)
+        
+        # Répartir les sources sur l'axe horizontal de l'arène.
+        for i in range(1, self.nombres_sources + 1) :
+            if self.mode_limites == "periodique" :
+                
+                # Espacement uniforme en tenant compte des bords périodiques.
+                x = (i - 0.5) * self.largeur / self.nombres_sources
+            else :
+                
+                # Espacement uniforme entre les murs de l'arène fermée.
+                x = i * self.largeur / (self.nombres_sources + 1)
+            
+            y = self.hauteur / 2
+            self.sources_lumineuses.append((x, y))
+        
+    
         
         # Liste des robots présents dans l'arène.
         self.robots = robots
@@ -223,6 +245,36 @@ class Simulation:
             robot.x = max(r, min(self.largeur - r, robot.x))
             robot.y = max(r, min(self.hauteur - r, robot.y))
     
+    
+    def trouver_source_lumineuse_proche(self, robot) :
+        """
+        Détermine la source lumineuse la plus proche du robot. Le calcul prend en compte le mode de limites de l'arène, notamment les conditios aux limites périodiques.
+        
+        Retourne :
+        Un tuple (x, y) correspondant à la source la plus proche.
+        """
+        distance_min = math.inf
+        source_proche = None
+        
+        # Préserver le comportement historique avec une seule source.
+        if self.nombres_sources == 1 :
+            return (self.lumiere_x, self.lumiere_y)
+        
+        # Parcourir toutes les sources lumineuses.
+        for x, y in self.sources_lumineuses :
+            
+            # Calculer le déplacement relatif vers la source.
+            dx, dy = self.calculer_deplacement_points(robot.x, robot.y, x, y)
+            
+            # Calculer la distance à la source.
+            distance = math.hypot(dx, dy)
+            # Conserver la source la plus proche.
+            if distance < distance_min :
+                distance_min = distance
+                source_proche = (x, y)
+        
+        return source_proche
+    
     def calculer_direction_lumiere(self, robot):
         """ 
         Calcule l'angle absolu entre la position du robot et la source lumineur centrale. En tenant compte du mode de limite de l'arène.
@@ -230,8 +282,11 @@ class Simulation:
         Retourne :
         Angle en radians, compris entre -pi et pi.
         """
+        
+        # Identifier la source lumineuse la plus proche.
+        x_lumiere, y_lumiere = self.trouver_source_lumineuse_proche(robot)
         # Calculer le déplacement du robot vers la lumière.
-        dx, dy = self.calculer_deplacement_points(robot.x, robot.y, self.lumiere_x, self.lumiere_y)
+        dx, dy = self.calculer_deplacement_points(robot.x, robot.y, x_lumiere, y_lumiere)
         
         # Calculer l'angle de la direction obtenue.
         return math.atan2(dy, dx)
@@ -244,9 +299,11 @@ class Simulation:
         
         Retourne :
         Distance en mètres.
-        """     
+        """
+        # Identifier la source lumineuse la plus proche.
+        x_lumiere, y_lumiere = self.trouver_source_lumineuse_proche(robot)  
         # Calculer le déplacement du robot vers la lumière.
-        dx, dy = self.calculer_deplacement_points(robot.x, robot.y,self.lumiere_x, self.lumiere_y)
+        dx, dy = self.calculer_deplacement_points(robot.x, robot.y, x_lumiere, y_lumiere)
         
         # Calculer la norme du vecteur de déplacement.
         return math.hypot(dx, dy)
@@ -606,7 +663,7 @@ class Simulation:
         Distance moyenne au centre en mètres. Retourne 0.0 si le groupe est vide.
         """
         # Calculer les distances au centre des robots du groupe.
-        distances = [self.calculer_distance_centre(robot) for robot in self.robots if robot.groupe == groupe]
+        distances = [self.calculer_distance_lumiere(robot) for robot in self.robots if robot.groupe == groupe]
         
         # Eviter une division par 0.
         if not distances :
@@ -633,33 +690,76 @@ class Simulation:
         if any(robot.groupe is None for robot in self.robots):
             raise ValueError("Tous les robots doivent avoir un groupe pour calculer l'erreur de ségrégation.")
 
+        # Identifier la source lumineuse associée à chaque robot.
+        sources = [self.trouver_source_lumineuse_proche(robot) for robot in self.robots]
         # Distance de chaque robot à la lumière.
         distances = [self.calculer_distance_lumiere(robot) for robot in self.robots]
 
-        # Calculer le nombre de robots appartenant à chaque groupe.
-        effectifs = {}
-
-        for robot in self.robots:
-         effectifs[robot.groupe] = effectifs.get(robot.groupe, 0) + 1
-
+        
         n = len(self.robots)
-        nb_paires = n * n - sum(effectif ** 2 for effectif in effectifs.values())
-        if nb_paires == 0:
-            return 0.0
-
+        nb_paires = 0
         erreurs = 0
-        for i in range(n):
-            for j in range(n):
+        for i in range(n) :
+            for j in range(n) :
+                # Ignorer les robots du même groupe.
+                if self.robots[i].groupe == self.robots[j].groupe :
+                    continue
+                
+                # Ignorer les robots associées à des sources différentes.
+                if sources[i] != sources[j] :
+                    continue
+                
+                # Comptabiliser la paire comparable.
+                nb_paires += 1
+                
                 ri = self.robots[i].rayon_virtuel
                 rj = self.robots[j].rayon_virtuel
-                if self.robots[i].groupe == self.robots[j].groupe:
-                    continue
-                # Avec b = 1 les deux groupes ont le même rayon : on ordonne alors par numéro de groupe.
-                if ri == rj:
-                    ri, rj = self.robots[i].groupe, self.robots[j].groupe
-                if ri < rj and distances[i] >= distances[j]:
+                
+                # Avec b = 1, utiliser les numéros de groupe.
+                if ri == rj :
+                    ri = self.robots[i].groupe
+                    rj = self.robots[j].groupe
+                
+                # Vérifier l'ordre des robots autour de la lumière.
+                if ri < rj and distances[i] >= distances[j] :
                     erreurs += 1
-                elif ri > rj and distances[i] <= distances[j]:
-                    erreurs += 1
-
+                elif ri > rj and distances[i] <= distances[j] :
+                    erreurs +=1
+        
+        # Gérer l'absence de paires comparables
+        if nb_paires == 0 :
+            if self.nombres_sources == 1 :
+                return 0.0
+            return math.nan
+        
         return erreurs / nb_paires
+    
+    def calculer_proportion_paires_comparables(self) :
+        """
+        Calcule la proportion de paires de robots de groupes différents associées à une même source lumineuse.
+        Retourne une valeur entre 0 et 1. Retourne NaN si aucune paire n'existe.
+        """
+        
+        # Récupérer la source la plus proche de chaque robot.
+        sources = [self.trouver_source_lumineuse_proche(robot) for robot in self.robots]
+        nb_paires_total = 0
+        nb_paires_comparables = 0
+        
+        # Parcourir toutes les paires de robots sans doublons.
+        for i in range(len(self.robots)) :
+            for j in range(i + 1, len(self.robots)) :
+                
+                # Ignorer les robots appartenant au même groupe.
+                if self.robots[i].groupe == self.robots[j].groupe :
+                    continue
+                nb_paires_total += 1
+                
+                # Vérifier si les robots partagent la même source.
+                if sources[i] == sources[j] : 
+                    nb_paires_comparables += 1
+        
+        # Eviter une division par 0.
+        if nb_paires_total == 0 :
+            return math.nan
+        
+        return nb_paires_comparables / nb_paires_total

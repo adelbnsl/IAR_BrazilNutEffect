@@ -50,7 +50,7 @@ def creer_animation(simulation, parametres):
         for _ in range(parametres.visualisation.pas_par_image):
             simulation.effectuer_pas()
 
-        # Mesurer la distance moyenne au centre de chaque groupe et l'erreur de ségrégation.
+        # Mesurer la distance moyenne de chaque groupe à la source lumineuse la plus proche et l'erreur de ségrégation.
         distance_g1 = simulation.calculer_distance_moyenne_groupe(1)
         distance_g2 = simulation.calculer_distance_moyenne_groupe(2)
         erreur = simulation.calculer_erreur_segregation()
@@ -85,6 +85,16 @@ def creer_animation(simulation, parametres):
             # Dessiner le contour fermé du losange.
             contour = plt.Polygon(sommets, closed=True, fill=False, edgecolor="black", linewidth=2)
             ax.add_patch(contour)
+        
+        # Afficher les sources lumineuses de l'arène.
+        if simulation.nombres_sources == 1 :
+            sources = [(simulation.lumiere_x, simulation.lumiere_y)]
+        else :
+            sources = simulation.sources_lumineuses
+        
+        for x, y in sources :
+            ax.scatter(x, y, color="gold", edgecolors="black", marker="*", s=200, zorder=5)
+            
 
         # Dessiner les robots.
         for i, robot in enumerate(simulation.robots):
@@ -155,7 +165,7 @@ def afficher_graphique_segregation(historiques, simulation):
     ax_distances.plot(historiques["temps"], historiques["g2"], color=COULEURS_GROUPES[2],
                       label=f"Groupe 2 (rayon {rayons.get(2, 0):.2f} m)")
     ax_distances.set_title("Evolution de la Ségrégation")
-    ax_distances.set_ylabel("Distance moyenne au centre (m)")
+    ax_distances.set_ylabel("Distance moyenne à la source la plus proche (m)")
     ax_distances.grid(True)
     ax_distances.legend()
 

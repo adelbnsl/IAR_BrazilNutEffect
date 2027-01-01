@@ -98,9 +98,9 @@ def creer_simulation(b, graine, parametres=None):
     # Créer une liste vide qui accueillera les robots.
     robots = []
     
-    # Créer l'arène selon la géométrie sélectionnée.
+    # Créer l'arène selon la configuration sélectionnée.
     simulation = Simulation(
-        p.arene.cote, p.arene.cote, robots, p.simulation.dt, nb_iterations_collisions=p.simulation.nb_iterations_collisions, tolerance_collision=p.simulation.tolerance_collision, mode_limites=p.arene.mode_limites, forme=p.arene.forme
+        p.arene.cote, p.arene.cote, robots, p.simulation.dt, nb_iterations_collisions=p.simulation.nb_iterations_collisions, tolerance_collision=p.simulation.tolerance_collision, mode_limites=p.arene.mode_limites, forme=p.arene.forme, nombres_sources=p.arene.nombre_sources
     )
 
     positions = tirer_positions_initiales(
