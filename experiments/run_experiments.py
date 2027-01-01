@@ -36,7 +36,36 @@ if RACINE not in sys.path:
 from src.config import Parametres, ajouter_arguments_config, appliquer_surcharges
 from src.experience import calculer_effectifs, creer_simulation, tirer_positions_initiales  # noqa: F401 (réexportés)
 
-
+def calculer_temps_convergence_stable(serie, seuil, duree_stabilite) :
+    """
+    Calcule le 1er instant à partir duquel l'erreur de ségrégation reste <= au seuil jusqu'à la fin de l'expérience. La convergence doit être maintenue pendant une durée minimale définie par duree stabilite.
+    Une valeur NaN interrompt la stabilité.
+    Retourne :
+    math.nan si aucune convergence stable n'est atteinte.
+    """
+    
+    if not serie :
+        return math.nan
+    temps_fin = serie[-1][0]
+    temps_convergence = math.nan
+    
+    # Parcours des mesures de la fin vers le début.
+    for temps, se, proportion in reversed(serie) :
+        
+        # Une mesure invalide ou > au seuil interrompt la période de stabilité.
+        if not math.isfinite(se) or se > seuil :
+            break
+        temps_convergence = temps
+    
+    
+    # Aucune convergence détectée.
+    if math.isnan(temps_convergence) :
+        return math.nan
+    
+    # Vérification de la durée minimale de stabilité.
+    if temps_fin - temps_convergence + 1e-9 < duree_stabilite :
+        return math.nan
+    return temps_convergence
 def lancer_essai(tache):
     """
     Exécute un essai complet (sans affichage).
@@ -82,6 +111,8 @@ def lancer_essai(tache):
     petits = [d for g, d in distances if g == 1]
     grands = [d for g, d in distances if g == 2]
 
+    # Calcul du temps de convergence stable.
+    temps_convergence = calculer_temps_convergence_stable(serie, parametres.experience.seuil_convergence, parametres.experience.duree_stabilite)
     resume = {
         "b": b,
         "essai": tache["essai"],
@@ -89,6 +120,7 @@ def lancer_essai(tache):
         "n1": len(petits),
         "n2": len(grands),
         "se_final": serie[-1][1],
+        "temps_convergence_stable": temps_convergence,
         "proportion_paires_comparables_finale": serie[-1][2],
         "distance_moyenne_g1": sum(petits) / len(petits) if petits else float("nan"),
         "distance_moyenne_g2": sum(grands) / len(grands) if grands else float("nan"),
@@ -105,7 +137,7 @@ def lancer_essai(tache):
 # Entrées / sorties
 # ----------------------------------------------------------------------------------------
 
-CHAMPS_ESSAIS = ["b", "essai", "graine", "n1", "n2", "se_final", "proportion_paires_comparables_finale", "distance_moyenne_g1", "distance_moyenne_g2"]
+CHAMPS_ESSAIS = ["b", "essai", "graine", "n1", "n2", "se_final", "temps_convergence_stable", "proportion_paires_comparables_finale", "distance_moyenne_g1", "distance_moyenne_g2"]
 
 
 def ecrire_csv(chemin, champs, lignes):
@@ -132,7 +164,7 @@ def sauvegarder(dossier, resultats, parametres):
         [[r["resume"][c] for c in CHAMPS_ESSAIS] for r in resultats],
     )
     ecrire_csv(
-        os.path.join(dossier, "serie_se.csv"), ["b", "essai", "temps", "se", "proportio_paires_comparables"],
+        os.path.join(dossier, "serie_se.csv"), ["b", "essai", "temps", "se", "proportion_paires_comparables"],
         [ligne for r in resultats for ligne in r["serie"]],
     )
     ecrire_csv(

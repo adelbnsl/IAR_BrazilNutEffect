@@ -109,6 +109,8 @@ class ParametresExperience:
     duree: float = _param(1200.0, "s", "Durée simulée d'un essai (article : 20 minutes).")
     periode_mesure: float = _param(10.0, "s", "Période d'enregistrement de l'erreur de ségrégation.")
     graine: int = _param(0, "-", "Graine de base du générateur aléatoire (reproductibilité).")
+    seuil_convergence: float = _param(0.01, "-", "Erreur de ségrégation maximale pour considérer la convergence atteinte.")
+    duree_stabilite: float = _param(30.0, "s", "Durée minimale pendant laquelle la convergence doit être maintenue.")
 
 
 @dataclass
@@ -270,6 +272,8 @@ class Parametres:
         exiger(e.nb_essais >= 1, "experience.nb_essais doit être >= 1.")
         exiger(e.duree > 0, "experience.duree doit être > 0.")
         exiger(e.periode_mesure > 0, "experience.periode_mesure doit être > 0.")
+        exiger(0 <= self.experience.seuil_convergence <= 1, "experience.seuil_convergence doit être compris entre 0 et 1.")
+        exiger(self.experience.duree_stabilite > 0, "experience.duree_stabilite doit être > 0.")
 
         v = self.visualisation
         exiger(v.b > 0, "visualisation.b doit être > 0.")
