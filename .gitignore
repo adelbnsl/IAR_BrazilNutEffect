@@ -20,10 +20,3 @@ Thumbs.db
 # Cache des tests
 .pytest_cache/
 
-# Résultats des expériences préliminaires
-/results/multisources_test*/
-/results/densite_test*/
-/results/proportions_test*/
-/results/mips_test*/
-/results/article_test/
-/results/convergence_test*/
